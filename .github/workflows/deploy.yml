@@ -1,12 +1,16 @@
-name: Deploy Portfolio to AWS S3 and CloudFront
+name: Check and deploy
 
 on:
+  pull_request:
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
 
     steps:
@@ -16,14 +20,50 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: Install Dependencies
         run: npm ci
 
-      - name: Build Production Assets
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
         run: npm run build
+
+      - name: Save build for the deploy job
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # Only pushes to main deploy. Pull requests stop after the checks above.
+  deploy:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+
+    steps:
+      - name: Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      # `sync --delete` empties the bucket if its source folder is wrong.
+      - name: Confirm every app was built
+        run: |
+          for app in site admin friendlyfire; do
+            test -s "dist/$app/index.html" || { echo "dist/$app is missing"; exit 1; }
+          done
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -32,12 +72,28 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
 
-      - name: Sync Static Files to S3
+      - name: Deploy main site
         run: |
-          aws s3 sync dist/ s3://${{ secrets.AWS_S3_BUCKET }} --delete
-
-      - name: Invalidate CloudFront Cache
-        run: |
+          aws s3 sync dist/site/ "s3://${{ secrets.AWS_S3_BUCKET }}" --delete
           aws cloudfront create-invalidation \
-            --distribution-id ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }} \
+            --distribution-id "${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}" \
             --paths "/*"
+
+      # The next two steps are skipped until their variables exist (AWS guide, part D).
+      - name: Deploy admin
+        if: vars.ADMIN_S3_BUCKET != '' && vars.ADMIN_DISTRIBUTION_ID != ''
+        run: |
+          aws s3 sync dist/admin/ "s3://${{ vars.ADMIN_S3_BUCKET }}" --delete
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.ADMIN_DISTRIBUTION_ID }}" \
+            --paths "/*"
+
+      # game/ and downloads/ are uploaded separately and must survive deploys.
+      - name: Deploy Friendly Fire
+        if: vars.FRIENDLYFIRE_S3_BUCKET != '' && vars.FRIENDLYFIRE_DISTRIBUTION_ID != ''
+        run: |
+          aws s3 sync dist/friendlyfire/ "s3://${{ vars.FRIENDLYFIRE_S3_BUCKET }}" --delete \
+            --exclude "game/*" --exclude "downloads/*"
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.FRIENDLYFIRE_DISTRIBUTION_ID }}" \
+            --paths "/" "/index.html" "/assets/*"
