@@ -37,3 +37,7 @@ mockups
 # Browser test output
 test-results
 playwright-report
+
+# Backend build output and local deploy settings
+infra/build
+infra/deploy.local.json

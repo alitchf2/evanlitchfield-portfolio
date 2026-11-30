@@ -36,8 +36,17 @@ jobs:
       - name: Browser tests
         run: npm run test:e2e
 
+      - name: Build the API
+        run: npm run build:backend
+
+      # Until these variables exist, the site shows placeholders (AWS guide, part D).
       - name: Build
         run: npm run build
+        env:
+          VITE_MEDIA_URL: ${{ vars.VITE_MEDIA_URL }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID }}
+          VITE_USER_POOL_CLIENT_ID: ${{ vars.VITE_USER_POOL_CLIENT_ID }}
 
       - name: Save build for the deploy job
         if: github.event_name == 'push'
