@@ -28,5 +28,12 @@ dist-ssr
 .env.*
 !.env.example
 
+# Design mockups, for local review only
+mockups
+
 # Game source and packaged builds
 *.sb3
+
+# Browser test output
+test-results
+playwright-report

@@ -5,7 +5,7 @@ addresses in this file or anywhere else in the repository.**
 
 | Part | When | Status |
 |---|---|---|
-| A. Account safety | Now | Below |
+| A. Account safety | A3 to A6 before Phase 3 | Below. A1 deferred, A2 already done |
 | B. Gather values, C. Deploy backend, D. Connect GitHub | Phase 3 | Not written yet |
 | E. Contact form and email | Phase 5 | Not written yet |
 | F. Friendly Fire game files | Phase 6, once the game is done | Not written yet |
@@ -29,6 +29,8 @@ Nothing in this part changes the website. Allow about 45 minutes. You need:
 Do the steps in order. A1 to A4 use the root user; A5 and A6 use the new user made in A4.
 
 ## A1. Move off the Free plan before it expires
+
+> **Deferred by the owner.** Skip this unless it is needed later.
 
 **Why:** the Free plan ends 6 months after sign-up, or sooner if its credits run out. If the
 account isn't upgraded within 90 days after that, AWS permanently erases it, including the website.
@@ -74,6 +76,8 @@ yet; tell me what it says.
 - **Undo:** not possible. An upgrade is permanent.
 
 ## A2. Get an email if costs rise
+
+> **Done.** A budget already exists, so skip this.
 
 1. Still signed in as root, open **Billing and Cost Management** as in A1.
 2. In the left menu, click **Budgets**. If the menu is hidden, click the three-line icon at the
@@ -242,9 +246,6 @@ It is saved under its own name, `evan-site`, so any existing AWS setup on your P
 It contains nothing secret.
 
 ```text
-A1 plan, end date, credits left:
-A1 upgraded yet (yes/no):
-A2 budget created (yes/no):
 A3 root MFA on (yes/no), root access keys (none/exist):
 A4 alex-admin created with MFA (yes/no):
 A5 the ending after "user/":
