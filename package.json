@@ -14,13 +14,16 @@
     "preview:friendlyfire": "vite preview -c vite.friendlyfire.config.ts",
     "test": "node scripts/test.mjs run",
     "check": "npm run lint && npm test && npm run build",
-    "test:e2e": "node scripts/e2e.mjs test"
+    "test:e2e": "node scripts/e2e.mjs test",
+    "deploy:backend": "node scripts/deploy-backend.mjs",
+    "build:backend": "node scripts/deploy-backend.mjs --bundle-only"
   },
   "dependencies": {
     "@fontsource-variable/bodoni-moda": "^5.3.0",
     "@fontsource-variable/figtree": "^5.3.0",
     "@fontsource/great-vibes": "^5.3.0",
     "@tailwindcss/vite": "^4.3.3",
+    "aws-amplify": "^6.22.2",
     "embla-carousel-react": "^8.6.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -29,12 +32,16 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1180.0",
+    "@aws-sdk/client-s3": "^3.1180.0",
+    "@aws-sdk/s3-presigned-post": "^3.1180.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.1.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.9.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.4",

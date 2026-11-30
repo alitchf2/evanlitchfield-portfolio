@@ -5,11 +5,11 @@ addresses in this file or anywhere else in the repository.**
 
 | Part | When | Status |
 |---|---|---|
-| A. Account safety | A3 to A6 before Phase 3 | Below. A1 deferred, A2 already done |
-| B. Gather values, C. Deploy backend, D. Connect GitHub | Phase 3 | Not written yet |
+| A. Account safety | A3 to A6 before Part B | Below. A1 deferred, A2 already done |
+| B. Get ready, C. Create the backend, D. Connect GitHub | Phase 3 | Below |
 | E. Contact form and email | Phase 5 | Not written yet |
 | F. Friendly Fire game files | Phase 6, once the game is done | Not written yet |
-| G. Maintenance and recovery | Phase 3 | Not written yet |
+| G. Maintenance and recovery | When needed | Below |
 
 **If your screen doesn't match a step, stop and ask.** AWS renames and moves things often. Nothing
 in Part A is urgent enough to guess. If you send a screenshot, hide the account number and any
@@ -19,7 +19,7 @@ QR code or key.
 
 # Part A: Account safety
 
-Nothing in this part changes the website. Allow about 45 minutes. You need:
+Nothing in this part changes the website. Allow about 30 minutes for A3 to A6. You need:
 
 - The **root user** sign-in: the email and password used to create the AWS account.
 - Your phone with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, or
@@ -252,3 +252,288 @@ A5 the ending after "user/":
 A6 pricing plan:
 A6 WAF (enabled/disabled):
 ```
+
+---
+
+# Part B: Get ready
+
+Parts B to D take about an hour, some of it waiting. Finish A3 to A6 first.
+
+**What you are about to create:** admin, media, and Friendly Fire web addresses, private storage
+for Evan's content, the admin login, and a small API. Your existing website bucket, its CloudFront
+distribution, and your existing DNS records are **not** changed.
+
+**Expected cost:** normally under $1.50 a month on top of what you pay now, usually much less.
+
+## B1. Get the Phase 3 code onto main
+
+1. Push the Phase 3 branch, open the pull request, and wait for the checks to pass.
+2. Merge it.
+3. On GitHub, click **Actions** and wait for the newest run to show a green tick.
+4. In the VS Code terminal, run:
+
+   ```powershell
+   git switch main
+   git pull
+   npm ci
+   ```
+
+- **You should see:** `found 0 vulnerabilities`, and the live website looking the same as before.
+- **If `git switch` refuses because of local changes:** stop and tell me what it lists.
+
+## B2. Sign in to AWS from your PC
+
+1. In the VS Code terminal, run:
+
+   ```powershell
+   aws login --profile evan-site
+   aws sts get-caller-identity --profile evan-site --query Arn --output text
+   ```
+
+2. If a browser page opens, choose `alex-admin`.
+
+- **You should see:** a line ending in `user/alex-admin`.
+- **If it ends in anything else:** go back to A5.
+
+There are no IDs to copy. The script in Part C finds your hosted zone and certificate itself.
+
+---
+
+# Part C: Create the backend
+
+## C1. Run the deploy script
+
+1. In the VS Code terminal, run:
+
+   ```powershell
+   npm run deploy:backend
+   ```
+
+2. It shows `Signed in as alex-admin`. If it shows another name, press `Ctrl + C`.
+3. At `GitHub deployer user name`, press **Enter** to accept the name in brackets. If your deployer
+   user has another name, type that instead.
+4. At `A private bucket is needed`, type `yes` and press Enter. You're asked only the first time.
+5. Wait a minute or two while it works out the changes. **Nothing but that bucket exists yet.**
+
+## C2. Check the list before agreeing
+
+It lists about 40 changes.
+
+1. Every line should begin with **Add**. This is the first run, so nothing should say Modify or
+   Remove.
+2. No line should say `STOP`.
+3. If both are true, type `yes` and press Enter. Otherwise type `no`, and send me the list.
+
+- **If you type anything other than `yes`:** it discards the list and changes nothing.
+
+## C3. Wait
+
+It takes about 5 to 15 minutes. Leave the window open and keep your PC awake.
+
+- **You should see:** `Done.`, then a list headed `GitHub variables for part D`. Keep it open.
+- **If you close the window by accident:** AWS carries on. Wait 15 minutes, then run
+  `npm run deploy:backend` again. It prints the list if everything is already up to date.
+
+### If it fails
+
+It prints what failed. Send me those lines **with any 12-digit account number removed**. AWS
+automatically undoes a failed first attempt. Common causes:
+
+| Message contains | Meaning | What to do |
+|---|---|---|
+| `AccessDenied` or `not authorized` | Wrong sign-in or missing permission | Redo B2; check A4 step 14 |
+| `token has expired` | The sign-in timed out | Run `aws login --profile evan-site` again |
+| `CNAMEAlreadyExists` | An address is used by another distribution | Stop and send it to me |
+| `already exists` for a DNS record | That record was made by hand | Stop and send it to me |
+| `must be verified` or mentions your account or plan | AWS is limiting the account | Stop and send it to me |
+| `ROLLBACK_COMPLETE`, or the script says it must be cleared | The first attempt was undone | Do the steps below |
+
+**Clearing a failed first attempt.** Only do this if the script told you to, and only if Part C has
+**never** succeeded:
+
+```powershell
+aws cloudformation delete-stack --stack-name evan-site --profile evan-site --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name evan-site --profile evan-site --region us-east-1
+```
+
+Then run `npm run deploy:backend` again.
+
+## C4. Check it before connecting the website
+
+1. Wait about 5 minutes for the new addresses to spread.
+2. Run this:
+
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}`n" https://media.evanlitchfield.com/content/home.json
+   curl.exe -s -o NUL -w "%{http_code}`n" https://media.evanlitchfield.com/
+   ```
+
+- **You should see:** `404` twice. That is correct: it works, and nothing has been saved yet.
+- **If you see `000`:** the address isn't ready. Wait 10 more minutes.
+- **If you see `403` or anything else:** **don't start Part D**, because the live site would show
+  an error instead of its pages. Tell me the number.
+
+---
+
+# Part D: Connect GitHub and log in
+
+## D1. Add the variables
+
+1. Go to your repository on GitHub and click **Settings**.
+2. In the left menu, click **Secrets and variables**, then **Actions**.
+3. Click the **Variables** tab. **Not** the Secrets tab: leave your four secrets alone.
+4. Click **New repository variable**.
+5. Copy the first name and value from the list in your terminal. Check there are no spaces before
+   or after. Click **Add variable**.
+6. Repeat until all 8 are added:
+
+   | Name | Its value looks like |
+   |---|---|
+   | `ADMIN_S3_BUCKET` | `evan-site-adminbucket-...` |
+   | `ADMIN_DISTRIBUTION_ID` | `E` followed by letters and numbers |
+   | `FRIENDLYFIRE_S3_BUCKET` | `evan-site-friendlyfirebucket-...` |
+   | `FRIENDLYFIRE_DISTRIBUTION_ID` | `E` followed by letters and numbers |
+   | `VITE_MEDIA_URL` | `https://media.evanlitchfield.com` |
+   | `VITE_API_URL` | `https://....execute-api.us-east-1.amazonaws.com` |
+   | `VITE_USER_POOL_ID` | `us-east-1_...` |
+   | `VITE_USER_POOL_CLIENT_ID` | Letters and numbers |
+
+- **You should see:** 8 variables in the list.
+- **Undo:** delete a variable with the bin icon beside it.
+
+## D2. Deploy again so the sites use them
+
+1. On GitHub, click **Actions**.
+2. Click the newest run on `main`.
+3. Click **Re-run all jobs**, then confirm.
+4. Wait for a green tick.
+5. Open the run's **deploy** job. **Deploy admin** and **Deploy Friendly Fire** should have run
+   instead of being skipped.
+
+- **You should see:** <https://evanlitchfield.com> unchanged, a sign-in page at
+  <https://admin.evanlitchfield.com>, and "coming soon" at <https://friendlyfire.evanlitchfield.com>.
+- **If the main site shows "couldn't be loaded":** delete the `VITE_MEDIA_URL` variable, re-run all
+  jobs to put it back as it was, and tell me.
+- **If Deploy admin fails with `AccessDenied`:** check that the deployer name in C1 was right, and
+  tell me.
+
+## D3. Create the two owner logins
+
+Do this once for yourself, then again for Evan. Use each person's real email.
+
+1. In the VS Code terminal, run this line, replacing the part in quotes with your
+   `VITE_USER_POOL_ID`:
+
+   ```powershell
+   $pool = "us-east-1_REPLACE"
+   ```
+
+2. Run this and type the email when asked:
+
+   ```powershell
+   $email = (Read-Host "Email").Trim().ToLower()
+   ```
+
+3. Run these two commands:
+
+   ```powershell
+   aws cognito-idp admin-create-user --user-pool-id $pool --username $email --user-attributes "Name=email,Value=$email" "Name=email_verified,Value=true" --desired-delivery-mediums EMAIL --query User.UserStatus --output text --profile evan-site --region us-east-1
+   aws cognito-idp admin-add-user-to-group --user-pool-id $pool --username $email --group-name owners --profile evan-site --region us-east-1
+   ```
+
+4. Repeat steps 2 and 3 for Evan.
+
+- **You should see:** `FORCE_CHANGE_PASSWORD` from the first command and nothing from the second.
+- **If it says `UsernameExistsException`:** that person already has a login. Run only the second
+  command.
+
+## D4. Log in
+
+1. Find the email titled **Your evanlitchfield.com admin login**. Check spam. It may come from
+   `no-reply@verificationemail.com`, which is AWS.
+2. Go to <https://admin.evanlitchfield.com> and sign in with the temporary password.
+3. Choose a password: at least 12 characters, with an uppercase letter, a lowercase letter, and a
+   number.
+
+- **You should see:** "You're signed in" with your email and `(owner)`.
+- **If the email never arrives:** repeat the first D3 command with
+  `--message-action RESEND` added before `--query`.
+- **If it says the account no longer has access:** run the second D3 command again.
+- **If it says it couldn't reach the server:** check `VITE_API_URL` in D1, then tell me.
+
+Temporary passwords expire after 7 days. Evan should do this within that time.
+
+## Send me this after Part D
+
+```text
+C  finished (yes/no):
+C4 the two numbers:
+D1 all 8 variables added (yes/no):
+D2 both new deploy steps ran (yes/no):
+D4 you can log in as owner (yes/no):
+D4 Evan can log in as owner (yes/no):
+```
+
+---
+
+# Part G: Maintenance and recovery
+
+Run `aws login --profile evan-site` first for everything here.
+
+## G1. Update the backend after a code change
+
+Run `npm run deploy:backend` from an up-to-date `main`. Read the list of changes. If any line says
+`STOP` or `Remove`, type `no` and ask me.
+
+## G2. Get back an earlier version of a page
+
+Old versions are kept for 90 days. Pages are `home`, `about`, `resume`, `tapes`, and `gallery`.
+
+1. Set the bucket (printed by the deploy script as "Media bucket") and the page:
+
+   ```powershell
+   $bucket = "REPLACE"
+   $page = "about"
+   ```
+
+2. List the saved versions:
+
+   ```powershell
+   aws s3api list-object-versions --bucket $bucket --prefix "content/$page.json" --query "Versions[].[LastModified,VersionId,IsLatest]" --output table --profile evan-site --region us-east-1
+   ```
+
+3. Times are in UTC. Copy the `VersionId` you want and run:
+
+   ```powershell
+   $version = "REPLACE"
+   aws s3api copy-object --bucket $bucket --key "content/$page.json" --copy-source "$bucket/content/$page.json?versionId=$version" --profile evan-site --region us-east-1
+   ```
+
+- **You should see:** the old content after refreshing the website.
+- **Undo:** repeat with a different version. Restoring never deletes the others.
+- **If a photo or PDF is missing afterward:** it was deleted when it was replaced, and can be
+  recovered for 90 days. Tell me which page.
+
+## G3. Someone can't log in
+
+- **Forgot the password:** use **Forgot your password?** on the sign-in page.
+- **Never signed in, and the temporary password expired:** resend the invitation, as in D4.
+- **Locked out after many wrong tries:** wait an hour.
+
+## G4. See errors from the API
+
+```powershell
+aws logs tail /aws/lambda/evan-site-api --since 1h --profile evan-site --region us-east-1
+```
+
+Remove email addresses and account numbers before sending me anything from it.
+
+## G5. Check the cost each month
+
+1. Open **Billing and Cost Management** > **Bills**.
+2. Compare the total with last month. Tell me if it is above $3.
+
+## G6. Remove everything
+
+Don't delete the stack yourself: storage and logins are deliberately kept when it is deleted, and
+the DNS and website steps have to happen in order. Ask me for a removal plan first.
