@@ -5,6 +5,12 @@ import {
   type PageContent,
   type PageName,
 } from '../../src/shared/content/schemas.ts'
+import {
+  contactSchema,
+  messageIdPattern,
+  type ContactForm,
+  type MessagePage,
+} from '../../src/shared/content/contact.ts'
 import { uploadRequestSchema, type UploadRequest } from '../../src/shared/content/uploads.ts'
 
 export type Role = 'owner' | 'editor'
@@ -36,14 +42,30 @@ export interface Services {
   fileExists(key: string): Promise<boolean>
   deleteFile(key: string): Promise<void>
   createUpload(request: UploadRequest): Promise<unknown>
+
+  /** Asks Cloudflare whether the bot check was passed. Each pass works once. */
+  verifyHuman(token: string, ip: string | undefined): Promise<boolean>
+  /** False only if the domain certainly can't receive email. */
+  canReceiveMail(domain: string): Promise<boolean>
+  /** Stores the message and returns its ID. */
+  saveMessage(message: Omit<ContactForm, 'token'>): Promise<string>
+  emailMessage(message: Omit<ContactForm, 'token'>): Promise<void>
+  markEmailed(id: string): Promise<void>
+  listMessages(after: string | null): Promise<MessagePage>
+  /** Returns false if there is no such message. */
+  setRead(id: string, read: boolean): Promise<boolean>
+  deleteMessage(id: string): Promise<void>
 }
 
 export interface ApiRequest {
   method: string
   path: string
-  /** Verified by API Gateway before this code runs. */
+  /** Verified by API Gateway before this code runs. Empty on public routes. */
   claims: Record<string, unknown>
   body: string | undefined
+  query?: Record<string, string | undefined>
+  /** The caller's IP address, passed to the bot check. */
+  ip?: string
 }
 
 export interface ApiResponse {
@@ -53,21 +75,26 @@ export interface ApiResponse {
 
 class HttpError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** Extra details for the caller, such as which form field is wrong. */
+  readonly details: Record<string, unknown>
+  constructor(status: number, message: string, details: Record<string, unknown> = {}) {
     super(message)
     this.status = status
+    this.details = details
   }
 }
 
 const MAX_BODY_BYTES = 1_000_000
+const MAX_CONTACT_BYTES = 30_000
 
 const saveSchema = z.object({ data: z.unknown(), version: z.string().max(200).nullable() })
 const roleSchema = z.object({ role: z.enum(['owner', 'editor']) })
 const inviteSchema = roleSchema.extend({ email: z.email().max(254).toLowerCase() })
+const readSchema = z.object({ read: z.boolean() })
 
-function readBody<T>(schema: z.ZodType<T>, body: string | undefined): T {
+function readBody<T>(schema: z.ZodType<T>, body: string | undefined, limit = MAX_BODY_BYTES): T {
   if (!body) throw new HttpError(400, 'Request body is missing')
-  if (Buffer.byteLength(body) > MAX_BODY_BYTES) throw new HttpError(413, 'Request is too large')
+  if (Buffer.byteLength(body) > limit) throw new HttpError(413, 'Request is too large')
   let json: unknown
   try {
     json = JSON.parse(body)
@@ -142,8 +169,34 @@ export function createApp(services: Services) {
     return admin
   }
 
+  /** The public contact form. Anyone may call it, so everything is checked here. */
+  async function contact(request: ApiRequest): Promise<ApiResponse> {
+    const { token, ...message } = readBody(contactSchema, request.body, MAX_CONTACT_BYTES)
+    // Before the bot check, so fixing a typo doesn't need a new pass.
+    const domain = message.email.split('@').pop()!
+    if (!(await services.canReceiveMail(domain))) {
+      throw new HttpError(400, "That email address can't receive mail. Check it for typos.", {
+        field: 'email',
+      })
+    }
+    if (!(await services.verifyHuman(token, request.ip))) {
+      throw new HttpError(403, 'The bot check expired. Please do it again.', { retryCheck: true })
+    }
+    // Stored first, so a failed email loses nothing: owners still see it in admin.
+    const id = await services.saveMessage(message)
+    try {
+      await services.emailMessage(message)
+      await services.markEmailed(id)
+    } catch (error) {
+      console.error('Could not email a contact message', error)
+    }
+    return { status: 201 }
+  }
+
   async function route(request: ApiRequest): Promise<ApiResponse> {
     const { method, claims, body } = request
+    if (method === 'POST' && request.path === '/contact') return contact(request)
+
     const id = claims.sub
     // ID tokens pass API Gateway's check too; only access tokens may call the API.
     if (claims.token_use !== 'access' || typeof id !== 'string') {
@@ -208,6 +261,29 @@ export function createApp(services: Services) {
         }
       }
     }
+
+    if (parts[0] === 'messages') {
+      if (role !== 'owner') throw new HttpError(403, 'Only owners can read messages')
+      const messageId = parts[1]
+      if (messageId !== undefined && !messageIdPattern.test(messageId)) {
+        throw new HttpError(404, 'Message not found')
+      }
+      switch (at) {
+        case 'GET /messages': {
+          const after = request.query?.after ?? null
+          if (after !== null && !messageIdPattern.test(after)) throw new HttpError(400, 'Bad page')
+          return { status: 200, body: await services.listMessages(after) }
+        }
+        case 'PATCH /messages/*': {
+          const { read } = readBody(readSchema, body)
+          if (!(await services.setRead(messageId, read))) throw new HttpError(404, 'Message not found')
+          return { status: 204 }
+        }
+        case 'DELETE /messages/*':
+          await services.deleteMessage(messageId)
+          return { status: 204 }
+      }
+    }
     throw new HttpError(404, 'Not found')
   }
 
@@ -216,7 +292,7 @@ export function createApp(services: Services) {
       return await route(request)
     } catch (error) {
       if (error instanceof HttpError) {
-        return { status: error.status, body: { message: error.message } }
+        return { status: error.status, body: { message: error.message, ...error.details } }
       }
       if (error instanceof z.ZodError) {
         const issues = error.issues.map(({ path, message }) => ({ path, message }))

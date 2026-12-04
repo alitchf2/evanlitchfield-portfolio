@@ -1,3 +1,4 @@
+import type { MessagePage } from '../shared/content/contact.ts'
 import type { PageName } from '../shared/content/schemas.ts'
 import type { UploadRequest, UploadTicket } from '../shared/content/uploads.ts'
 import type { Auth } from './auth.ts'
@@ -30,6 +31,10 @@ export interface Api {
   setRole(id: string, role: Role): Promise<void>
   resendInvite(id: string): Promise<void>
   removeAdmin(id: string): Promise<void>
+  /** Newest first. Pass the last page's `next` to get older ones. */
+  listMessages(after?: string | null): Promise<MessagePage>
+  setMessageRead(id: string, read: boolean): Promise<void>
+  deleteMessage(id: string): Promise<void>
 }
 
 export class ApiError extends Error {
@@ -94,5 +99,9 @@ export function createApi(baseUrl: string, mediaBase: string, auth: Auth): Api {
     setRole: (id, role) => request('PATCH', admin(id), { role }),
     resendInvite: (id) => request('POST', `${admin(id)}/resend`),
     removeAdmin: (id) => request('DELETE', admin(id)),
+    listMessages: (after) =>
+      request('GET', after ? `/messages?after=${encodeURIComponent(after)}` : '/messages'),
+    setMessageRead: (id, read) => request('PATCH', `/messages/${encodeURIComponent(id)}`, { read }),
+    deleteMessage: (id) => request('DELETE', `/messages/${encodeURIComponent(id)}`),
   }
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, fileKeys, type Admin, type Role, type Services } from './app.ts'
 import { downloadHeader } from './aws.ts'
+import type { Message } from '../../src/shared/content/contact.ts'
 
 const home = { title: 'Evan', subtitle: '', background: null }
 const photo = (key: string) => ({
@@ -13,6 +14,7 @@ function fakeServices() {
   const admins = new Map<string, Admin>()
   const pages = new Map<string, { data: unknown; version: string }>()
   const files = new Set<string>()
+  const messages = new Map<string, Message>()
   let count = 0
   const services: Services = {
     roleOf: async (id) => admins.get(id)?.role ?? null,
@@ -36,9 +38,29 @@ function fakeServices() {
     fileExists: async (key) => files.has(key),
     deleteFile: vi.fn(async (key) => void files.delete(key)),
     createUpload: vi.fn(async () => ({ key: 'k' })),
+    verifyHuman: vi.fn(async (token) => token === 'pass'),
+    canReceiveMail: async (domain) => domain !== 'nomail.example',
+    saveMessage: async (message) => {
+      const id = `20261204T120000${String(++count).padStart(3, '0')}Z-${UUID}`
+      messages.set(id, { ...message, id, sentAt: '', read: false, emailed: false })
+      return id
+    },
+    emailMessage: vi.fn(async () => {}),
+    markEmailed: async (id) => void (messages.get(id)!.emailed = true),
+    listMessages: async () => ({ messages: [...messages.values()].reverse(), next: null }),
+    setRead: async (id, read) => {
+      const message = messages.get(id)
+      if (message) message.read = read
+      return !!message
+    },
+    deleteMessage: async (id) => void messages.delete(id),
   }
-  return { services, admins, pages, files }
+  return { services, admins, pages, files, messages }
 }
+
+const UUID = '0b6f8c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b'
+const MESSAGE_ID = `20261204T120000001Z-${UUID}`
+const contact = { name: 'Ann', email: 'ann@example.com', subject: 'Hi', message: 'Hello', token: 'pass' }
 
 let fake: ReturnType<typeof fakeServices>
 const addAdmin = (id: string, role: Role | null, active = true) =>
@@ -72,9 +94,15 @@ describe('who may call what', () => {
     ['PATCH /admins/editor', { role: 'owner' }, false],
     ['POST /admins/pending/resend', undefined, false],
     ['DELETE /admins/editor', undefined, false],
+    ['GET /messages', undefined, false],
+    [`PATCH /messages/${MESSAGE_ID}`, { read: true }, false],
+    [`DELETE /messages/${MESSAGE_ID}`, undefined, false],
   ]
 
-  beforeEach(() => addAdmin('pending', 'editor', false))
+  beforeEach(async () => {
+    addAdmin('pending', 'editor', false)
+    await fake.services.saveMessage(contact)
+  })
 
   it.each(routes)('%s', async (route, body, editorsAllowed) => {
     expect((await call(null, route, body)).status).toBe(401)
@@ -89,6 +117,7 @@ describe('who may call what', () => {
     addAdmin('owner', 'owner')
     addAdmin('editor', 'editor')
     addAdmin('pending', 'editor', false)
+    await fake.services.saveMessage(contact)
     expect((await call('owner', route, body)).status).toBeLessThan(300)
   })
 
@@ -238,6 +267,108 @@ describe('managing admins', () => {
     addAdmin('invited', 'editor', false)
     expect((await call('owner', 'POST /admins/invited/resend')).status).toBe(204)
     expect((await call('owner', 'POST /admins/missing/resend')).status).toBe(404)
+  })
+})
+
+describe('contact form', () => {
+  const send = (body: unknown, ip = '203.0.113.5') =>
+    createApp(fake.services)({
+      method: 'POST',
+      path: '/contact',
+      claims: {},
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+      ip,
+    })
+
+  it('needs no login, stores the message, then emails it', async () => {
+    expect((await send(contact)).status).toBe(201)
+    const [stored] = fake.messages.values()
+    expect(stored).toMatchObject({ name: 'Ann', email: 'ann@example.com', emailed: true })
+    expect(stored).not.toHaveProperty('token')
+    expect(fake.services.verifyHuman).toHaveBeenCalledWith('pass', '203.0.113.5')
+    expect(fake.services.emailMessage).toHaveBeenCalledWith({
+      name: 'Ann', email: 'ann@example.com', subject: 'Hi', message: 'Hello',
+    })
+  })
+
+  it('keeps the message if the email fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(fake.services.emailMessage).mockRejectedValueOnce(new Error('SES down'))
+    expect((await send(contact)).status).toBe(201)
+    expect([...fake.messages.values()][0].emailed).toBe(false)
+  })
+
+  it('refuses a failed or reused bot check, and asks for a new one', async () => {
+    const result = await send({ ...contact, token: 'used' })
+    expect(result).toMatchObject({ status: 403, body: { retryCheck: true } })
+    expect(fake.messages.size).toBe(0)
+  })
+
+  it('refuses an email domain that takes no mail, before using up the bot check', async () => {
+    const result = await send({ ...contact, email: 'ann@nomail.example' })
+    expect(result).toMatchObject({ status: 400, body: { field: 'email' } })
+    expect(fake.services.verifyHuman).not.toHaveBeenCalled()
+    expect(fake.messages.size).toBe(0)
+  })
+
+  it.each([
+    ['no name', { ...contact, name: ' ' }],
+    ['a bad email', { ...contact, email: 'ann@' }],
+    ['a two-line subject', { ...contact, subject: 'Hi\r\nBcc: x@example.com' }],
+    ['a two-line name', { ...contact, name: 'Ann\nBcc: x@example.com' }],
+    ['no message', { ...contact, message: '' }],
+    ['a long message', { ...contact, message: 'x'.repeat(5001) }],
+    ['no bot check', { ...contact, token: '' }],
+    ['not JSON', '{'],
+  ])('rejects %s', async (_name, body) => {
+    expect((await send(body)).status).toBe(400)
+    expect(fake.messages.size).toBe(0)
+    expect(fake.services.verifyHuman).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized requests', async () => {
+    expect((await send({ ...contact, extra: 'x'.repeat(30_000) })).status).toBe(413)
+  })
+
+  it('is the only route without a login', async () => {
+    expect((await call(null, 'GET /contact')).status).toBe(401)
+    expect((await call(null, 'POST /contact/x', contact)).status).toBe(401)
+  })
+})
+
+describe('reading messages', () => {
+  beforeEach(async () => {
+    await fake.services.saveMessage(contact)
+  })
+
+  it('lists, marks read, and deletes', async () => {
+    const list = await call('owner', 'GET /messages')
+    expect(list).toMatchObject({ status: 200, body: { messages: [{ id: MESSAGE_ID, read: false }] } })
+    expect((await call('owner', `PATCH /messages/${MESSAGE_ID}`, { read: true })).status).toBe(204)
+    expect(fake.messages.get(MESSAGE_ID)!.read).toBe(true)
+    expect((await call('owner', `DELETE /messages/${MESSAGE_ID}`)).status).toBe(204)
+    expect(fake.messages.size).toBe(0)
+    expect((await call('owner', `PATCH /messages/${MESSAGE_ID}`, { read: true })).status).toBe(404)
+  })
+
+  it.each(['GET /messages/../admins', 'DELETE /messages/x', 'PATCH /messages/__proto__'])(
+    'rejects the odd address %s',
+    async (route) => {
+      expect((await call('owner', route, { read: true })).status).toBe(404)
+    },
+  )
+
+  it('checks the page cursor', async () => {
+    const at = (after: string) =>
+      createApp(fake.services)({
+        method: 'GET',
+        path: '/messages',
+        claims: { sub: 'owner', username: 'owner', token_use: 'access' },
+        body: undefined,
+        query: { after },
+      })
+    expect((await at(MESSAGE_ID)).status).toBe(200)
+    expect((await at('nope')).status).toBe(400)
   })
 })
 

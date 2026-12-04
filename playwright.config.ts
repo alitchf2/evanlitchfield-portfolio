@@ -9,6 +9,7 @@ const MOCK = {
   VITE_API_URL: '',
   VITE_USER_POOL_ID: '',
   VITE_USER_POOL_CLIENT_ID: '',
+  VITE_TURNSTILE_SITE_KEY: '',
 }
 
 export default defineConfig({

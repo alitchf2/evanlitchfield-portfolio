@@ -26,8 +26,41 @@ import {
   S3ServiceException,
 } from '@aws-sdk/client-s3'
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
+import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import {
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
+import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2'
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
+import { Resolver } from 'node:dns/promises'
+import {
+  MESSAGE_DAYS,
+  newMessageId,
+  type Message,
+} from '../../src/shared/content/contact.ts'
 import { uploadRules, type UploadTicket } from '../../src/shared/content/uploads.ts'
 import type { Admin, Role, Services } from './app.ts'
+import { acceptsPass, canReceiveMail, messageEmail, type TurnstileResult } from './mail.ts'
+
+export interface AwsSettings {
+  mediaBucket: string
+  userPool: string
+  messagesTable: string
+  /** Parameter Store name of the Turnstile secret key. */
+  turnstileSecretName: string
+  /** Pages the bot check may be passed on, such as evanlitchfield.com. */
+  siteHostnames: string[]
+  mailFrom: string
+  mailTo: string
+}
+
+// Every message lives under this one key, sorted by its time-based ID.
+const INBOX = 'inbox'
+const PAGE_SIZE = 50
 
 const GROUPS: Record<Role, string> = { owner: 'owners', editor: 'editors' }
 const roleFromGroups = (groups: (string | undefined)[]): Role | null =>
@@ -43,9 +76,25 @@ export function downloadHeader(fileName: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`
 }
 
-export function createAwsServices(bucket: string, userPool: string): Services {
+export function createAwsServices(settings: AwsSettings): Services {
+  const { mediaBucket: bucket, userPool, messagesTable } = settings
   const s3 = new S3Client({})
   const cognito = new CognitoIdentityProviderClient({})
+  const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}))
+  const ses = new SESv2Client({})
+  const ssm = new SSMClient({})
+  const dns = new Resolver({ timeout: 2500, tries: 2 })
+
+  // Read once per warm Lambda. Kept out of the code and the template.
+  let turnstileSecret: Promise<string> | undefined
+  const secret = () =>
+    (turnstileSecret ??= ssm
+      .send(new GetParameterCommand({ Name: settings.turnstileSecretName, WithDecryption: true }))
+      .then((result) => result.Parameter!.Value!)
+      .catch((error: unknown) => {
+        turnstileSecret = undefined
+        throw error
+      }))
 
   async function roleOf(id: string): Promise<Role | null> {
     try {
@@ -248,6 +297,129 @@ export function createAwsServices(bucket: string, userPool: string): Services {
         Expires: 300,
       })
       return { key, url: post.url, fields: post.fields }
+    },
+
+    async verifyHuman(token, ip) {
+      const form = new URLSearchParams({ secret: await secret(), response: token })
+      if (ip) form.set('remoteip', ip)
+      const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!response.ok) throw new Error(`Turnstile answered ${response.status}`)
+      const result = (await response.json()) as TurnstileResult & { 'error-codes'?: string[] }
+      if (!result.success) console.warn('Bot check refused', result['error-codes'])
+      // A corrected secret in Parameter Store is then picked up on the next try.
+      if (result['error-codes']?.includes('invalid-input-secret')) turnstileSecret = undefined
+      return acceptsPass(result, settings.siteHostnames)
+    },
+
+    canReceiveMail: (domain) => canReceiveMail(dns, domain),
+
+    async saveMessage(message) {
+      const now = new Date()
+      const id = newMessageId(now, randomUUID())
+      await dynamo.send(
+        new PutCommand({
+          TableName: messagesTable,
+          Item: {
+            box: INBOX,
+            id,
+            ...message,
+            sentAt: now.toISOString(),
+            read: false,
+            emailed: false,
+            // DynamoDB deletes the message after this time (seconds).
+            expiresAt: Math.floor(now.getTime() / 1000) + MESSAGE_DAYS * 24 * 60 * 60,
+          },
+          ConditionExpression: 'attribute_not_exists(id)',
+        }),
+      )
+      return id
+    },
+
+    async emailMessage(message) {
+      const { subject, text } = messageEmail(message)
+      await ses.send(
+        new SendEmailCommand({
+          FromEmailAddress: settings.mailFrom,
+          Destination: { ToAddresses: [settings.mailTo] },
+          // Evan answers the visitor just by pressing Reply.
+          ReplyToAddresses: [message.email],
+          Content: {
+            Simple: {
+              Subject: { Data: subject, Charset: 'UTF-8' },
+              Body: { Text: { Data: text, Charset: 'UTF-8' } },
+            },
+          },
+        }),
+      )
+    },
+
+    async markEmailed(id) {
+      await dynamo.send(
+        new UpdateCommand({
+          TableName: messagesTable,
+          Key: { box: INBOX, id },
+          UpdateExpression: 'SET emailed = :yes',
+          ExpressionAttributeValues: { ':yes': true },
+        }),
+      )
+    },
+
+    async listMessages(after) {
+      const result = await dynamo.send(
+        new QueryCommand({
+          TableName: messagesTable,
+          KeyConditionExpression: 'box = :inbox',
+          ExpressionAttributeValues: { ':inbox': INBOX },
+          ScanIndexForward: false,
+          Limit: PAGE_SIZE,
+          ...(after && { ExclusiveStartKey: { box: INBOX, id: after } }),
+        }),
+      )
+      // Expired messages can linger for a day or two before DynamoDB removes them.
+      const now = Date.now() / 1000
+      const messages = (result.Items ?? [])
+        .filter((item) => typeof item.expiresAt !== 'number' || item.expiresAt > now)
+        .map(
+          (item): Message => ({
+            id: item.id,
+            name: item.name,
+            email: item.email,
+            subject: item.subject,
+            message: item.message,
+            sentAt: item.sentAt,
+            read: item.read === true,
+            emailed: item.emailed === true,
+          }),
+        )
+      const next = result.LastEvaluatedKey?.id
+      return { messages, next: typeof next === 'string' ? next : null }
+    },
+
+    async setRead(id, read) {
+      try {
+        await dynamo.send(
+          new UpdateCommand({
+            TableName: messagesTable,
+            Key: { box: INBOX, id },
+            UpdateExpression: 'SET #read = :read',
+            ExpressionAttributeNames: { '#read': 'read' },
+            ExpressionAttributeValues: { ':read': read },
+            ConditionExpression: 'attribute_exists(id)',
+          }),
+        )
+        return true
+      } catch (error) {
+        if (error instanceof ConditionalCheckFailedException) return false
+        throw error
+      }
+    },
+
+    async deleteMessage(id) {
+      await dynamo.send(new DeleteCommand({ TableName: messagesTable, Key: { box: INBOX, id } }))
     },
   }
 }

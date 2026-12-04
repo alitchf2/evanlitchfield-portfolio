@@ -6,8 +6,9 @@ interface HttpApiEvent {
   rawPath: string
   body?: string
   isBase64Encoded: boolean
+  queryStringParameters?: Record<string, string | undefined>
   requestContext: {
-    http: { method: string }
+    http: { method: string; sourceIp?: string }
     authorizer?: { jwt?: { claims?: Record<string, unknown> } }
   }
 }
@@ -18,7 +19,17 @@ function setting(name: string): string {
   return value
 }
 
-const handle = createApp(createAwsServices(setting('MEDIA_BUCKET'), setting('USER_POOL_ID')))
+const handle = createApp(
+  createAwsServices({
+    mediaBucket: setting('MEDIA_BUCKET'),
+    userPool: setting('USER_POOL_ID'),
+    messagesTable: setting('MESSAGES_TABLE'),
+    turnstileSecretName: setting('TURNSTILE_SECRET_NAME'),
+    siteHostnames: setting('SITE_HOSTNAMES').split(','),
+    mailFrom: setting('MAIL_FROM'),
+    mailTo: setting('MAIL_TO'),
+  }),
+)
 
 export async function handler(event: HttpApiEvent) {
   const body =
@@ -30,6 +41,8 @@ export async function handler(event: HttpApiEvent) {
     path: event.rawPath,
     claims: event.requestContext.authorizer?.jwt?.claims ?? {},
     body,
+    query: event.queryStringParameters,
+    ip: event.requestContext.http.sourceIp,
   })
   return {
     statusCode: response.status,

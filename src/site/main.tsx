@@ -8,6 +8,12 @@ import type { ContentBackend } from '../shared/content/store.ts'
 import { MediaContext, type ResolveMedia } from '../shared/media/media.ts'
 import './index.css'
 import App from './App.tsx'
+import {
+  ContactContext,
+  createContactSender,
+  createMockSender,
+  type ContactSetup,
+} from './contact.ts'
 import { StoreContext } from './pageContext.ts'
 
 // Until GitHub is told where the AWS backend is, nothing can have been saved,
@@ -21,7 +27,14 @@ let backend: ContentBackend = mediaUrl
     }
 let media: ResolveMedia | undefined
 
+// The form appears once both the API and the bot check are set up (AWS guide, part E).
+const apiUrl = import.meta.env.VITE_API_URL
+const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY
+let contact: ContactSetup | null =
+  apiUrl && siteKey ? { send: createContactSender(apiUrl), siteKey } : null
+
 if (import.meta.env.DEV) {
+  contact ??= { send: createMockSender(), siteKey: null }
   if (new URLSearchParams(location.search).has('demo')) {
     const demo = await import('./demo.ts')
     backend = demo.demoBackend
@@ -33,9 +46,11 @@ if (import.meta.env.DEV) {
 
 const app = (
   <StoreContext value={createPageStore(backend)}>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <ContactContext value={contact}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ContactContext>
   </StoreContext>
 )
 

@@ -1,3 +1,4 @@
+import { newMessageId, type Message } from '../shared/content/contact.ts'
 import { createMockBackend } from '../shared/content/mockBackend.ts'
 import { ConflictError } from '../shared/content/store.ts'
 import { ApiError, type AdminAccount, type Api } from './api.ts'
@@ -11,6 +12,7 @@ import { MOCK_SESSION } from './mockAuth.ts'
 export function createMockApi(): Api {
   const backend = createMockBackend(localStorage)
   const files = new Map<string, string>()
+  let messages = sampleMessages()
   const me = (): AdminAccount => ({
     id: 'me',
     email: sessionStorage.getItem(MOCK_SESSION) ?? 'you@example.com',
@@ -77,5 +79,43 @@ export function createMockApi(): Api {
       lastOwner(find(id).id)
       list = all().filter((admin) => admin.id !== id)
     },
+    async listMessages(after) {
+      const start = after ? messages.findIndex((message) => message.id === after) + 1 : 0
+      const page = messages.slice(start, start + MESSAGE_PAGE)
+      const more = start + MESSAGE_PAGE < messages.length
+      return { messages: page.map((message) => ({ ...message })), next: more ? page.at(-1)!.id : null }
+    },
+    async setMessageRead(id, read) {
+      const message = messages.find((entry) => entry.id === id)
+      if (!message) throw new ApiError(404, 'Message not found')
+      message.read = read
+    },
+    async deleteMessage(id) {
+      messages = messages.filter((message) => message.id !== id)
+    },
   }
+}
+
+const MESSAGE_PAGE = 50
+
+/** Sample inbox, newest first. Long enough to need "Show older messages". */
+function sampleMessages(): Message[] {
+  const start = Date.UTC(2026, 10, 30, 15)
+  return Array.from({ length: 53 }, (_, index) => {
+    const sent = new Date(start - index * 36 * 60 * 60 * 1000)
+    const n = 53 - index
+    return {
+      id: newMessageId(sent, `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`),
+      name: n === 53 ? 'Casting Office' : `Sample sender ${n}`,
+      email: `sender${n}@example.com`,
+      subject: n === 53 ? 'Audition next week' : `Sample subject ${n}`,
+      message:
+        n === 53
+          ? 'Hi Evan,\n\nWe loved your reel. Are you free to read for us on Tuesday?\n\nThanks'
+          : `Sample message ${n}.`,
+      sentAt: sent.toISOString(),
+      read: index > 1,
+      emailed: n !== 52,
+    }
+  })
 }

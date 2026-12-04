@@ -1,6 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  evanlitchfield.com backend: admin, friendlyfire, and media sites, login, and the content API.
+  evanlitchfield.com backend: admin, friendlyfire, and media sites, login, the content API, and the
+  contact form's inbox and email.
   The existing main site bucket and distribution are not managed here.
 
 Parameters:
@@ -17,6 +18,14 @@ Parameters:
   DeployerUserName:
     Type: String
     Description: Existing IAM user that GitHub Actions deploys with
+  ContactEmail:
+    Type: String
+    Description: Where contact form messages are emailed (Evan's address). Kept out of the repository.
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  TurnstileSecretName:
+    Type: String
+    Default: /evan-site/turnstile-secret
+    Description: Parameter Store name of the Cloudflare Turnstile secret key
 
 Resources:
   # ---------- Storage ----------
@@ -444,6 +453,76 @@ Resources:
       GroupName: editors
       Description: Can edit the site
 
+  # ---------- Contact form ----------
+  # Messages from the contact page. Each is deleted automatically after a year.
+  MessagesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: box
+          AttributeType: S
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: box
+          KeyType: HASH
+        - AttributeName: id
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  # Lets SES send as anything@evanlitchfield.com. The three DKIM records below prove it.
+  MailDomain:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref DomainName
+
+  MailDkim1:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !GetAtt MailDomain.DkimDNSTokenName1
+      Type: CNAME
+      TTL: '1800'
+      ResourceRecords: [!GetAtt MailDomain.DkimDNSTokenValue1]
+  MailDkim2:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !GetAtt MailDomain.DkimDNSTokenName2
+      Type: CNAME
+      TTL: '1800'
+      ResourceRecords: [!GetAtt MailDomain.DkimDNSTokenValue2]
+  MailDkim3:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !GetAtt MailDomain.DkimDNSTokenName3
+      Type: CNAME
+      TTL: '1800'
+      ResourceRecords: [!GetAtt MailDomain.DkimDNSTokenValue3]
+
+  # Tells mail providers the domain's mail is signed. "p=none" never blocks anything.
+  MailDmarc:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub _dmarc.${DomainName}
+      Type: TXT
+      TTL: '1800'
+      ResourceRecords: ['"v=DMARC1; p=none"']
+
+  # While SES is in its sandbox it may only send to verified addresses. AWS emails
+  # this address a link to click.
+  MailRecipient:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref ContactEmail
+
   # ---------- API ----------
   ApiLogs:
     Type: AWS::Logs::LogGroup
@@ -490,6 +569,29 @@ Resources:
                   - cognito-idp:ListUsers
                   - cognito-idp:ListUsersInGroup
                 Resource: !GetAtt UserPool.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt MessagesTable.Arn
+              # Only from the site's own domain, only to Evan's address.
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource:
+                  - !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailDomain}
+                  - !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailRecipient}
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TurnstileSecretName}
+              # Unlocks that one secret, and only through Parameter Store.
+              - Effect: Allow
+                Action: kms:Decrypt
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
 
   ApiFunction:
     Type: AWS::Lambda::Function
@@ -508,14 +610,22 @@ Resources:
         Variables:
           MEDIA_BUCKET: !Ref MediaBucket
           USER_POOL_ID: !Ref UserPool
+          MESSAGES_TABLE: !Ref MessagesTable
+          TURNSTILE_SECRET_NAME: !Ref TurnstileSecretName
+          SITE_HOSTNAMES: !Sub ${DomainName},www.${DomainName}
+          MAIL_FROM: !Sub '"evanlitchfield.com" <contact@${DomainName}>'
+          MAIL_TO: !Ref ContactEmail
 
   Api:
     Type: AWS::ApiGatewayV2::Api
     Properties:
       Name: !Sub ${AWS::StackName}
       ProtocolType: HTTP
+      # The main site may only use the contact route; every other route needs an admin login.
       CorsConfiguration:
         AllowOrigins:
+          - !Sub https://${DomainName}
+          - !Sub https://www.${DomainName}
           - !Sub https://admin.${DomainName}
         AllowMethods: [GET, PUT, POST, PATCH, DELETE]
         AllowHeaders: [authorization, content-type]
@@ -523,6 +633,8 @@ Resources:
 
   ApiStage:
     Type: AWS::ApiGatewayV2::Stage
+    # Its limits for the contact route need that route to exist first.
+    DependsOn: ApiContactRoute
     Properties:
       ApiId: !Ref Api
       StageName: $default
@@ -530,6 +642,11 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 20
         ThrottlingBurstLimit: 40
+      # Far more than real visitors need, and limits a flood of messages.
+      RouteSettings:
+        POST /contact:
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 5
 
   ApiAuthorizer:
     Type: AWS::ApiGatewayV2::Authorizer
@@ -591,6 +708,15 @@ Resources:
       Target: !Sub integrations/${ApiIntegration}
       AuthorizationType: JWT
       AuthorizerId: !Ref ApiAuthorizer
+
+  # The only route without a login. The bot check is done in the Lambda.
+  ApiContactRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /contact
+      Target: !Sub integrations/${ApiIntegration}
+      AuthorizationType: NONE
 
   ApiInvoke:
     Type: AWS::Lambda::Permission

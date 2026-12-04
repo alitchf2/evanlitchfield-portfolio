@@ -64,12 +64,25 @@ that still needs one.
 - **"Nothing was saved":** check your internet connection and click Save again.
 - **A mistake was saved:** older versions are kept for 90 days. Ask Alex to bring one back.
 
+## Messages (owners only)
+
+When someone uses the Contact page, the message is emailed to Evan and also kept under
+**Messages** on the left.
+
+- **Reply:** answer straight from the email, or click **Reply by email** here. Either way the reply
+  goes to the visitor.
+- New messages have a dot. Opening one marks it read; **Mark as unread** puts the dot back.
+- **Delete** removes a message for good. Messages are deleted automatically after a year.
+- **"This message couldn't be emailed to Evan":** the email failed, but nothing was lost. Tell Alex
+  if you see this.
+- Check the spam folder for the first few emails, and mark them **Not spam**.
+
 ## Admins (owners only)
 
 **Admins** on the left lets an owner invite people by email and remove them.
 
 - **Editors** can change the website.
-- **Owners** can also invite and remove admins.
+- **Owners** can also invite and remove admins, and read messages.
 
 Invitations expire after 7 days; use **Resend invitation** if needed. Someone who is removed loses
 access immediately. There must always be at least one owner who has signed in.

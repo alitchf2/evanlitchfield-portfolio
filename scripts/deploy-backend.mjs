@@ -89,6 +89,13 @@ async function findSettings(ask) {
   }
   aws(['iam', 'get-user', '--user-name', saved.DeployerUserName])
 
+  // Kept only in the git-ignored settings file, never in the repository.
+  while (!saved.ContactEmail) {
+    const answer = (await ask("Email that contact messages go to (Evan's): ")).toLowerCase()
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answer)) saved.ContactEmail = answer
+    else console.log('That is not an email address. Try again.')
+  }
+
   writeFileSync(SETTINGS, `${JSON.stringify(saved, null, 2)}\n`)
   return saved
 }

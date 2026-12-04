@@ -62,6 +62,37 @@ test('a forgotten password can be reset', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 
+test('owners read, reply to, mark, and delete messages', async ({ page }) => {
+  await signIn(page, 'password')
+  await page.getByRole('button', { name: 'Messages' }).click()
+  await expect(page.getByRole('heading', { name: 'Messages', level: 1 })).toContainText('2 unread')
+
+  const first = page.getByRole('button', { name: /Unread: Casting Office/ })
+  await first.click()
+  await expect(page.getByText('We loved your reel.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Reply by email' })).toHaveAttribute(
+    'href',
+    'mailto:sender53@example.com?subject=Re%3A%20Audition%20next%20week',
+  )
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('1 unread')
+
+  await page.getByRole('button', { name: 'Mark as unread' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('2 unread')
+
+  // The second message's email failed, which is shown when it is opened.
+  await page.getByRole('button', { name: /Sample sender 52/ }).click()
+  await expect(page.getByText("This message couldn't be emailed to Evan")).toBeVisible()
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('button', { name: /Sample sender 52/ })).toHaveCount(0)
+
+  const oldest = page.getByText('Sample sender 1', { exact: true })
+  await expect(oldest).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show older messages' }).click()
+  await expect(oldest).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show older messages' })).toHaveCount(0)
+})
+
 test('login fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/')
