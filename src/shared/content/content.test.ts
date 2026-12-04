@@ -10,7 +10,7 @@ import {
   timelineEntrySchema,
 } from './schemas.ts'
 import { ConflictError, loadPage, savePage, type ContentBackend } from './store.ts'
-import { formatDate, isUpcoming, sortTimeline } from './timeline.ts'
+import { canMovePast, formatDate, isUpcoming, orderTimeline } from './timeline.ts'
 import { parseYouTubeId } from './youtube.ts'
 
 const ID = 'abcDEF123_-'
@@ -48,15 +48,37 @@ describe('parseYouTubeId', () => {
 describe('timeline', () => {
   const entry = (year: number, month: number, day?: number) => ({ date: { year, month, day } })
 
-  it('sorts oldest first with day-less dates at the start of the month', () => {
+  it('sorts by month, keeping day-less entries where they were placed in the month', () => {
     const input = [entry(2021, 1), entry(2020, 12, 1), entry(2020, 12), entry(2019, 5, 9)]
-    expect(sortTimeline(input)).toEqual([
+    expect(orderTimeline(input)).toEqual([
       entry(2019, 5, 9),
-      entry(2020, 12),
       entry(2020, 12, 1),
+      entry(2020, 12),
       entry(2021, 1),
     ])
     expect(input[0]).toEqual(entry(2021, 1))
+  })
+
+  it('keeps days in order around day-less entries', () => {
+    const named = (event: string, month: number, day?: number) => ({ event, date: { year: 2020, month, day } })
+    const thanksgiving = named('Thanksgiving', 11)
+    const wokeUp = named('Woke up', 12)
+    const ran = named('Ran', 12)
+    const christmas = named('Christmas', 12, 25)
+    const newYears = named("New Year's Eve", 12, 31)
+    // New Year's Eve was put before Christmas, so they trade places; Ran stays between them.
+    expect(orderTimeline([wokeUp, newYears, ran, christmas, thanksgiving]).map((e) => e.event)).toEqual([
+      'Thanksgiving', 'Woke up', 'Christmas', 'Ran', "New Year's Eve",
+    ])
+  })
+
+  it('moves only entries without a day, and only within their month', () => {
+    expect(canMovePast({ year: 2020, month: 12 }, { year: 2020, month: 12, day: 25 })).toBe(true)
+    expect(canMovePast({ year: 2020, month: 12 }, { year: 2020, month: 12 })).toBe(true)
+    expect(canMovePast({ year: 2020, month: 12, day: 25 }, { year: 2020, month: 12 })).toBe(false)
+    expect(canMovePast({ year: 2020, month: 12, day: 25 }, { year: 2020, month: 12, day: 25 })).toBe(false)
+    expect(canMovePast({ year: 2020, month: 11 }, { year: 2020, month: 12 })).toBe(false)
+    expect(canMovePast({ year: 2019, month: 12 }, { year: 2020, month: 12 })).toBe(false)
   })
 
   it('formats with and without a day', () => {
@@ -136,7 +158,7 @@ describe('rich text', () => {
 
 describe('page schemas', () => {
   const tapes = (count: number) =>
-    Array.from({ length: count }, (_, i) => ({ id: `t${i}`, title: 'T', videoId: ID }))
+    Array.from({ length: count }, (_, i) => ({ id: `t${i}`, title: `T${i}`, videoId: `${ID.slice(0, 9)}${String(i).padStart(2, '0')}` }))
   const featuring = (count: number) => ({
     tapes: tapes(11),
     featuredIds: tapes(count).map((tape) => tape.id),
@@ -148,6 +170,14 @@ describe('page schemas', () => {
     expect(ok(featuring(11))).toBe(false)
     expect(ok({ tapes: tapes(1), featuredIds: ['nope'] })).toBe(false)
     expect(ok({ tapes: tapes(1), featuredIds: ['t0', 't0'] })).toBe(false)
+  })
+
+  it('refuses the same video or title twice', () => {
+    const ok = (list: object[]) => tapesSchema.safeParse({ tapes: list, featuredIds: [] }).success
+    const [a, b] = tapes(2)
+    expect(ok([a, b])).toBe(true)
+    expect(ok([a, { ...b, videoId: a.videoId }])).toBe(false)
+    expect(ok([a, { ...b, title: `  ${a.title.toLowerCase()} ` }])).toBe(false)
   })
 
   it('requires only the first resume column', () => {

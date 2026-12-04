@@ -30,9 +30,39 @@ export function compareDates(a: PartialDate, b: PartialDate): number {
   return a.year - b.year || a.month - b.month || (a.day ?? 0) - (b.day ?? 0)
 }
 
-/** Oldest first. Does not modify the input; ties keep their order. */
-export function sortTimeline<T extends { date: PartialDate }>(entries: readonly T[]): T[] {
-  return [...entries].sort((a, b) => compareDates(a.date, b.date))
+const monthOf = ({ year, month }: PartialDate) => year * 12 + month
+
+/**
+ * Oldest first, keeping the saved order wherever the dates allow it. Within a
+ * month, entries with a day stay in day order, entries without a day can sit
+ * anywhere, and entries with the same date keep their order. Does not modify
+ * the input.
+ */
+export function orderTimeline<T extends { date: PartialDate }>(entries: readonly T[]): T[] {
+  const months = new Map<number, T[]>()
+  for (const entry of entries) {
+    const key = monthOf(entry.date)
+    months.set(key, [...(months.get(key) ?? []), entry])
+  }
+  return [...months.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((key) => {
+      const group = months.get(key)!
+      // Entries with a day are sorted among the places they already hold.
+      const dated = group
+        .filter((entry) => entry.date.day !== undefined)
+        .sort((a, b) => a.date.day! - b.date.day!)
+      let next = 0
+      return group.map((entry) => (entry.date.day === undefined ? entry : dated[next++]))
+    })
+}
+
+/**
+ * Whether an entry may be moved past another. Only entries without a day can be
+ * moved, and only within their own month.
+ */
+export function canMovePast(moving: PartialDate, other: PartialDate): boolean {
+  return moving.day === undefined && monthOf(moving) === monthOf(other)
 }
 
 export function formatDate({ year, month, day }: PartialDate): string {

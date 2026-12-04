@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PageContent } from '../content/schemas.ts'
-import { formatDate, isUpcoming, sortTimeline } from '../content/timeline.ts'
+import { formatDate, isUpcoming, orderTimeline } from '../content/timeline.ts'
 
 type Entry = PageContent['about']['timeline'][number]
 
 export default function Timeline({ entries }: { entries: Entry[] }) {
   const [today] = useState(() => new Date())
-  const sorted = useMemo(() => sortTimeline(entries), [entries])
+  const sorted = useMemo(() => orderTimeline(entries), [entries])
   const latestPast = sorted.findLastIndex((entry) => !isUpcoming(entry.date, today))
   const track = useRef<HTMLOListElement>(null)
   const [edges, setEdges] = useState({ start: true, end: true })

@@ -262,7 +262,7 @@ for (const size of [{ width: 1440, height: 900 }, phone, { width: 844, height: 3
 }
 
 test('carousel controls are hidden when every featured tape fits', async ({ page }) => {
-  const tapes = [1, 2].map((n) => ({ id: `t${n}`, title: `T${n}`, videoId: 'M7lc1UVf-VE' }))
+  const tapes = [1, 2].map((n) => ({ id: `t${n}`, title: `T${n}`, videoId: `M7lc1UVf-V${n}` }))
   const data = { tapes, featuredIds: ['t1', 't2'] }
   await page.addInitScript(
     (value) => localStorage.setItem('mock-content:tapes', value),

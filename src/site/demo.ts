@@ -114,7 +114,8 @@ const content: PageContent = {
     tapes: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
       id: `tape-${n}`,
       title: `Sample tape ${n}`,
-      videoId: clips[n % clips.length],
+      // Each video may appear once, so only tapes 2 and 3 play; the rest are stand-ins.
+      videoId: clips[n - 2] ?? `sampleTape${n}`,
     })),
     featuredIds: ['tape-3', 'tape-2', 'tape-5', 'tape-4'],
   },
