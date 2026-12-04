@@ -421,12 +421,16 @@ Then run `npm run deploy:backend` again.
 
 Do this once for yourself, then again for Evan. Use each person's real email.
 
-1. In the VS Code terminal, run this line, replacing the part in quotes with your
-   `VITE_USER_POOL_ID`:
+1. In the VS Code terminal, run these two lines. They look up the user pool ID, so there's nothing
+   to copy:
 
    ```powershell
-   $pool = "us-east-1_REPLACE"
+   $pool = aws cloudformation describe-stacks --stack-name evan-site --query "Stacks[0].Outputs[?OutputKey=='VITEUSERPOOLID'].OutputValue" --output text --profile evan-site --region us-east-1
+   $pool
    ```
+
+   - **You should see:** one line starting with `us-east-1_`, followed by letters and numbers.
+   - **If it's empty or shows an error:** run `aws login --profile evan-site` and try again.
 
 2. Run this and type the email when asked:
 
@@ -489,12 +493,15 @@ Run `npm run deploy:backend` from an up-to-date `main`. Read the list of changes
 
 Old versions are kept for 90 days. Pages are `home`, `about`, `resume`, `tapes`, and `gallery`.
 
-1. Set the bucket (printed by the deploy script as "Media bucket") and the page:
+1. Look up the media bucket, and set the page (change `about` to the page you want):
 
    ```powershell
-   $bucket = "REPLACE"
+   $bucket = aws cloudformation describe-stacks --stack-name evan-site --query "Stacks[0].Outputs[?OutputKey=='MediaBucketName'].OutputValue" --output text --profile evan-site --region us-east-1
+   $bucket
    $page = "about"
    ```
+
+   You should see one line starting with `evan-site-mediabucket-`.
 
 2. List the saved versions:
 
@@ -502,10 +509,11 @@ Old versions are kept for 90 days. Pages are `home`, `about`, `resume`, `tapes`,
    aws s3api list-object-versions --bucket $bucket --prefix "content/$page.json" --query "Versions[].[LastModified,VersionId,IsLatest]" --output table --profile evan-site --region us-east-1
    ```
 
-3. Times are in UTC. Copy the `VersionId` you want and run:
+3. Times are in UTC. Copy the `VersionId` you want and paste it between the quotes on the first
+   line below, in place of `PASTE-VERSION-ID-HERE`, before running:
 
    ```powershell
-   $version = "REPLACE"
+   $version = "PASTE-VERSION-ID-HERE"
    aws s3api copy-object --bucket $bucket --key "content/$page.json" --copy-source "$bucket/content/$page.json?versionId=$version" --profile evan-site --region us-east-1
    ```
 

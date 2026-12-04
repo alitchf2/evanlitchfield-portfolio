@@ -81,6 +81,19 @@ export const tapesSchema = z
     const known = new Set(tapes.map((tape) => tape.id))
     return featuredIds.every((featured) => known.has(featured))
   }, 'A featured tape does not exist')
+  .refine(
+    ({ tapes }) => new Set(tapes.map((tape) => tape.videoId)).size === tapes.length,
+    'The same YouTube video is added twice',
+  )
+  .refine(
+    ({ tapes }) => new Set(tapes.map((tape) => tapeTitleKey(tape.title))).size === tapes.length,
+    'Two tapes have the same title',
+  )
+
+/** Titles count as the same regardless of capitals and extra spaces. */
+export function tapeTitleKey(title: string): string {
+  return title.trim().replace(/\s+/g, ' ').toLowerCase()
+}
 
 export const gallerySchema = z.object({
   photos: listOf(z.object({ id, image: image('gallery'), caption: optionalText(500) }), 500),

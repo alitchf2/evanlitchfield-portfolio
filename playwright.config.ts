@@ -17,6 +17,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
+  // The first run after a fresh install is slow while the dev servers prepare.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   // Uses the installed Chrome, so there is no browser to download.
   use: {
     ...devices['Desktop Chrome'],
@@ -24,15 +27,16 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
   },
+  // --bypass-lock lets the tests run on their own ports while `npm run dev` is open.
   webServer: [
     {
-      command: `node node_modules/vite/bin/vite.js --port ${PORT}`,
+      command: `node node_modules/vite/bin/vite.js --port ${PORT} --bypass-lock`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: false,
       env: MOCK,
     },
     {
-      command: `node node_modules/vite/bin/vite.js -c vite.admin.config.ts --port ${ADMIN_PORT}`,
+      command: `node node_modules/vite/bin/vite.js -c vite.admin.config.ts --port ${ADMIN_PORT} --bypass-lock`,
       url: `http://localhost:${ADMIN_PORT}`,
       reuseExistingServer: false,
       env: MOCK,

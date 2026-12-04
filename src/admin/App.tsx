@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, type AdminAccount, type Api } from './api.ts'
 import type { Auth } from './auth.ts'
+import Dashboard from './Dashboard.tsx'
 import Login from './Login.tsx'
 
 type State =
@@ -41,6 +42,9 @@ export default function App({ auth, api }: { auth: Auth; api: Api }) {
   }
 
   if (state.name === 'signed-out') return <Login auth={auth} onSignedIn={retry} />
+  if (state.name === 'ready') {
+    return <Dashboard api={api} me={state.account} onSignOut={() => void leave()} />
+  }
 
   return (
     <main className="grid min-h-svh place-content-center gap-4 bg-stone-200 p-6 text-center text-stone-900">
@@ -51,15 +55,6 @@ export default function App({ auth, api }: { auth: Auth; api: Api }) {
           <button type="button" className="min-h-11 underline" onClick={retry}>
             Try again
           </button>
-        </>
-      )}
-      {state.name === 'ready' && (
-        <>
-          <h1 className="text-2xl font-semibold">You're signed in</h1>
-          <p>
-            {state.account.email} ({state.account.role})
-          </p>
-          <p>The editing tools arrive in the next phase.</p>
         </>
       )}
       {state.name !== 'loading' && (
