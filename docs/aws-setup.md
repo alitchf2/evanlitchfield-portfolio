@@ -7,7 +7,7 @@ addresses in this file or anywhere else in the repository.**
 |---|---|---|
 | A. Account safety | A3 to A6 before Part B | Below. A1 deferred, A2 already done |
 | B. Get ready, C. Create the backend, D. Connect GitHub | Phase 3 | Below |
-| E. Contact form and email | Phase 5 | Not written yet |
+| E. Contact form and email | Phase 5 | Below |
 | F. Friendly Fire game files | Phase 6, once the game is done | Not written yet |
 | G. Maintenance and recovery | When needed | Below |
 
@@ -476,6 +476,198 @@ D1 all 8 variables added (yes/no):
 D2 both new deploy steps ran (yes/no):
 D4 you can log in as owner (yes/no):
 D4 Evan can log in as owner (yes/no):
+```
+
+---
+
+# Part E: Contact form and email
+
+This sets up the bot check (Cloudflare Turnstile), the inbox, and the email to Evan. Allow about
+45 minutes. **Evan has to click a link in an email during E5**, so pick a time he can do that.
+
+**What it creates:** a messages table, permission for AWS to send email as
+`contact@evanlitchfield.com`, four new DNS records for that email, and a public `/contact` address
+on the API. Your existing website, DNS records, and logins are not changed.
+
+**Expected cost:** a few cents a month at most. Turnstile is free.
+
+Until E6 is finished, the Contact page shows "The contact form isn't available yet." That's
+expected.
+
+## E1. Get the Phase 5 code onto main
+
+1. Push the Phase 5 branch, open the pull request, and wait for the checks to pass.
+2. Merge it.
+3. On GitHub, click **Actions** and wait for the newest run on `main` to show a green tick.
+4. In the VS Code terminal, run:
+
+   ```powershell
+   git switch main
+   git pull
+   npm ci
+   ```
+
+- **You should see:** `found 0 vulnerabilities`. On <https://evanlitchfield.com>, the footer now has
+  **Contact**, and that page says the form isn't available yet.
+- **If `git switch` refuses because of local changes:** stop and tell me what it lists.
+
+## E2. Create the Turnstile widget in Cloudflare
+
+1. Go to <https://dash.cloudflare.com/sign-up> and create a free account. If you already have one,
+   sign in at <https://dash.cloudflare.com> instead.
+   - Use your own email. Cloudflare sends a confirmation email; click its link.
+   - **Don't add a website or domain** if Cloudflare offers to. Your DNS stays on AWS, and
+     Turnstile doesn't need it.
+2. In the left menu, click **Turnstile**. In some accounts it's under **Application security** >
+   **Turnstile**. If you can't find it, type `Turnstile` in the search box at the top.
+3. Click **Add widget**.
+4. Fill in the page:
+
+   | Field | Value |
+   |---|---|
+   | Widget name | `evanlitchfield.com contact` |
+   | Hostname management | Click **Add hostnames**, type `evanlitchfield.com`, click **Add**. Then add `www.evanlitchfield.com` the same way |
+   | Widget mode | **Managed** |
+   | Pre-clearance | **No** |
+
+   If you had to pick hostnames from a list, close it with the **Add** or **Done** button so both
+   names show on the form.
+5. Click **Create**.
+6. Two keys are shown:
+   - **Site Key**: public. You'll put it into GitHub in E6.
+   - **Secret Key**: keep it private. You'll put it into AWS in E3, and nowhere else.
+
+   Leave this page open, or come back later via **Turnstile** > the widget > **Settings**.
+
+- **Never** paste the Secret Key into a chat, a file in the repository, or GitHub.
+- **If it asks for a plan or payment:** Turnstile is free. Choose **Free**, and tell me if there is
+  no free choice.
+- **Undo:** Turnstile > the widget > **Delete**.
+
+## E3. Store the secret key in AWS
+
+1. Sign in to the AWS console as `alex-admin`.
+2. In the top-right corner, check that the region says **N. Virginia** (us-east-1). If not, click
+   it and choose **US East (N. Virginia)**.
+3. In the top search bar, type `Parameter Store` and click **Parameter Store** (part of Systems
+   Manager).
+4. Click **Create parameter**.
+5. Fill in the page:
+
+   | Field | Value |
+   |---|---|
+   | Name | `/evan-site/turnstile-secret` (exactly, with both slashes) |
+   | Description | `Cloudflare Turnstile secret for the contact form` |
+   | Tier | **Standard** |
+   | Type | **SecureString** |
+   | KMS key source | **My current account** |
+   | KMS Key ID | `alias/aws/ssm` (the default) |
+   | Value | Paste the **Secret Key** from E2. Check there are no spaces before or after |
+
+6. Click **Create parameter**.
+
+- **You should see:** `/evan-site/turnstile-secret` in the list, with type `SecureString`.
+- **Cost:** free. Standard parameters and the `aws/ssm` key cost nothing.
+- **If you pasted the wrong value:** click the parameter, click **Edit**, paste the right one, and
+  click **Save changes**. It takes effect on the next message.
+- **Undo:** select it and click **Delete**.
+
+## E4. Update the backend
+
+1. In the VS Code terminal, run:
+
+   ```powershell
+   aws login --profile evan-site
+   npm run deploy:backend
+   ```
+
+2. It shows `Signed in as alex-admin`. If not, press `Ctrl + C`.
+3. At `Email that contact messages go to (Evan's)`, type **Evan's** email address and press Enter.
+   It's asked only once and is saved in a file that git ignores, never in the repository. AWS sends
+   a verification email to this address in a moment.
+4. Wait for the list of changes, then check it:
+
+   | Lines starting with | Should name |
+   |---|---|
+   | **Add** (8) | `MessagesTable`, `MailDomain`, `MailDkim1`, `MailDkim2`, `MailDkim3`, `MailDmarc`, `MailRecipient`, `ApiContactRoute` |
+   | **Modify** | `ApiRole`, `ApiFunction`, `Api`, and `ApiStage`. These change in place |
+
+   No line should say `Remove` or `STOP`. Another **Modify** line without a note is also fine.
+5. If it matches, type `yes` and press Enter. Otherwise type `no` and send me the list.
+6. Wait about 2 to 5 minutes for `Done.`
+
+- **You should see:** `Done.` and the same GitHub variables as in Part D. **Nothing there needs
+  changing.**
+- **If it fails with `already exists` for `MailDomain` or `MailRecipient`:** that email identity
+  was made by hand before. Stop and send me the message.
+- **If it fails for any other reason:** AWS undoes the update and the site keeps working. Send me
+  the lines it prints, without account numbers.
+- **Undo:** tell me, and I'll prepare a change that removes these parts.
+
+## E5. Evan confirms his address
+
+1. Evan looks for an email from Amazon Web Services titled **Amazon Web Services – Email Address
+   Verification Request in region US East (N. Virginia)**. Check spam.
+2. He clicks the link in it within 24 hours. A page says the address is verified.
+3. You then check both are ready. In the AWS console (N. Virginia), type `Amazon SES` in the top
+   search bar and click it. Click **Identities** in the left menu.
+
+- **You should see:** two identities, `evanlitchfield.com` (domain) and Evan's address, both with
+  status **Verified**. The domain can take up to an hour; refresh the page.
+- **If Evan's link expired or never arrived:** run this, type his address when asked, and he gets
+  a new email:
+
+  ```powershell
+  $email = (Read-Host "Evan's email").Trim().ToLower()
+  aws ses verify-email-identity --email-address $email --profile evan-site --region us-east-1
+  ```
+
+- **If the domain still isn't Verified after 3 hours:** tell me. Don't change the DNS records.
+- **Know:** AWS keeps new accounts in a "sandbox" that can only email verified addresses. That's
+  fine here, because the only person ever emailed is Evan. Don't request production access.
+
+## E6. Turn on the form
+
+1. On GitHub, open the repository's **Settings** > **Secrets and variables** > **Actions** >
+   **Variables** tab.
+2. Click **New repository variable**.
+3. Name: `VITE_TURNSTILE_SITE_KEY`. Value: the **Site Key** from E2, not the secret. Click **Add
+   variable**.
+4. Click **Actions**, open the newest run on `main`, click **Re-run all jobs**, and wait for a
+   green tick.
+
+- **You should see:** a Cloudflare check box on <https://evanlitchfield.com/contact>. It often
+  ticks itself.
+- **Undo:** delete the variable and re-run the jobs. The page goes back to "isn't available yet".
+
+## E7. Send a test message
+
+1. On a phone or another browser, open <https://evanlitchfield.com/contact>.
+2. Fill in every field with your own name and email. **Send** stays grey until every field is
+   filled in and the check is passed.
+3. Click **Send**.
+
+- **You should see:**
+  - "Thank you. Your message has been sent to Evan." on the page.
+  - In Evan's inbox within a minute: an email from `contact@evanlitchfield.com` titled
+    `Website message: ` and your subject. Check spam, and mark it **Not spam**.
+  - Pressing Reply in that email addresses it to you, not to the website.
+  - In admin, **Messages** on the left lists it.
+- **If it says "The bot check couldn't load":** turn off any ad blocker for the page and reload.
+- **If it keeps saying "The bot check expired":** the secret in E3 or the hostnames in E2 are
+  probably wrong. Check both, then run the log command in G4 and send me any line containing
+  `Bot check refused`.
+- **If the page thanks you but no email arrives, and admin says "couldn't be emailed":** check E5
+  shows both **Verified**, then send me the G4 log lines that mention `email`, without addresses.
+- **If it says "couldn't be sent" every time:** send me the G4 log lines.
+
+## Send me this after Part E
+
+```text
+E4 finished, with 8 Adds and no Remove (yes/no):
+E5 both identities Verified (yes/no):
+E6 Cloudflare check shows on the page (yes/no):
+E7 thank-you shown / email arrived / in spam / in admin Messages:
 ```
 
 ---

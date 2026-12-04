@@ -8,9 +8,9 @@ const links = [
   ['Resume', '/resume'],
   ['Tapes', '/tapes'],
   ['Gallery', '/gallery'],
+  ['Contact', '/contact'],
 ] as const
 
-// The Contact link is added with the contact page in phase 5.
 export default function Footer() {
   const media = useMedia()
   const resume = usePage('resume')

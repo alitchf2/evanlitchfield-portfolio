@@ -47,6 +47,8 @@ jobs:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID }}
           VITE_USER_POOL_CLIENT_ID: ${{ vars.VITE_USER_POOL_CLIENT_ID }}
+          # Until this exists, the contact page says the form isn't available yet (part E).
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
 
       - name: Save build for the deploy job
         if: github.event_name == 'push'

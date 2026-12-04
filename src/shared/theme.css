@@ -159,6 +159,27 @@
     padding: 0.45rem 0;
   }
 
+  /* Contact */
+  .contact-input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--color-muted);
+    border-radius: 6px;
+    background: var(--color-pit);
+    color: var(--color-ink);
+  }
+  .contact-input:focus-visible {
+    outline-offset: 1px;
+  }
+  textarea.contact-input {
+    resize: vertical;
+  }
+  .contact-input.invalid {
+    border-color: var(--color-bulb);
+    box-shadow: inset 4px 0 0 var(--color-bulb);
+  }
+
   /* Home */
   .hero {
     position: relative;

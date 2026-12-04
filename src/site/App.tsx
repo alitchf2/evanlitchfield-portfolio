@@ -5,6 +5,7 @@ import GalleryPage from '../shared/pages/GalleryPage.tsx'
 import HomePage from '../shared/pages/HomePage.tsx'
 import ResumePage from '../shared/pages/ResumePage.tsx'
 import TapesPage from '../shared/pages/TapesPage.tsx'
+import ContactPage from './ContactPage.tsx'
 import Footer from './Footer.tsx'
 import Header from './Header.tsx'
 import PageView from './PageView.tsx'
@@ -16,6 +17,7 @@ const titles: Record<string, string> = {
   '/resume': `Resume | ${SITE}`,
   '/tapes': `Tapes | ${SITE}`,
   '/gallery': `Gallery | ${SITE}`,
+  '/contact': `Contact | ${SITE}`,
 }
 
 function NotFound() {
@@ -58,6 +60,7 @@ export default function App() {
           <Route path="/resume" element={<PageView page="resume" component={ResumePage} />} />
           <Route path="/tapes" element={<PageView page="tapes" component={TapesPage} />} />
           <Route path="/gallery" element={<PageView page="gallery" component={GalleryPage} />} />
+          <Route path="/contact" element={<ContactPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

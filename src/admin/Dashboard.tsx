@@ -8,10 +8,12 @@ import GalleryEditor from './editors/GalleryEditor.tsx'
 import HomeEditor from './editors/HomeEditor.tsx'
 import ResumeEditor from './editors/ResumeEditor.tsx'
 import TapesEditor from './editors/TapesEditor.tsx'
+import MessagesPanel from './MessagesPanel.tsx'
 import PageEditor, { type EditorProps } from './PageEditor.tsx'
 import { Button } from './ui.tsx'
 
-type Tab = PageName | 'admins'
+type Tab = PageName | 'messages' | 'admins'
+const OWNER_TABS: Tab[] = ['messages', 'admins']
 
 const pages: { page: PageName; title: string; form: ComponentType<EditorProps<never>> }[] = [
   { page: 'home', title: 'Home', form: HomeEditor as never },
@@ -25,7 +27,7 @@ const LEAVE = 'You have unsaved changes on this page. Leave without saving?'
 
 function tabFromHash(owner: boolean): Tab {
   const name = location.hash.slice(1)
-  if (name === 'admins' && owner) return 'admins'
+  if (owner && OWNER_TABS.includes(name as Tab)) return name as Tab
   return pages.some((entry) => entry.page === name) ? (name as PageName) : 'home'
 }
 
@@ -124,6 +126,8 @@ export default function Dashboard({ api, me, onSignOut }: {
         </ul>
         {owner && (
           <>
+            {heading('Inbox')}
+            <ul>{navItem('messages', 'Messages')}</ul>
             {heading('Settings')}
             <ul>{navItem('admins', 'Admins')}</ul>
           </>
@@ -149,6 +153,8 @@ export default function Dashboard({ api, me, onSignOut }: {
             onDirtyChange={setDirty}
             form={current.form as unknown as ComponentType<EditorProps<PageName>>}
           />
+        ) : tab === 'messages' ? (
+          <MessagesPanel api={api} />
         ) : (
           <AdminsPanel api={api} me={me} />
         )}

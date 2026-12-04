@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const pages = ['/', '/about', '/resume', '/tapes', '/gallery']
+const pages = ['/', '/about', '/resume', '/tapes', '/gallery', '/contact']
 const phone = { width: 390, height: 844 }
 
 let problems: string[]
