@@ -494,7 +494,7 @@ on the API. Your existing website, DNS records, and logins are not changed.
 Until E6 is finished, the Contact page shows "The contact form isn't available yet." That's
 expected.
 
-## E1. Get the Phase 5 code onto main
+## E1. Get the Phase 5 code onto main - Done
 
 1. Push the Phase 5 branch, open the pull request, and wait for the checks to pass.
 2. Merge it.
@@ -511,7 +511,7 @@ expected.
   **Contact**, and that page says the form isn't available yet.
 - **If `git switch` refuses because of local changes:** stop and tell me what it lists.
 
-## E2. Create the Turnstile widget in Cloudflare
+## E2. Create the Turnstile widget in Cloudflare - Done
 
 1. Go to <https://dash.cloudflare.com/sign-up> and create a free account. If you already have one,
    sign in at <https://dash.cloudflare.com> instead.
@@ -544,7 +544,7 @@ expected.
   no free choice.
 - **Undo:** Turnstile > the widget > **Delete**.
 
-## E3. Store the secret key in AWS
+## E3. Store the secret key in AWS - Done
 
 1. Sign in to the AWS console as `alex-admin`.
 2. In the top-right corner, check that the region says **N. Virginia** (us-east-1). If not, click
@@ -572,7 +572,7 @@ expected.
   click **Save changes**. It takes effect on the next message.
 - **Undo:** select it and click **Delete**.
 
-## E4. Update the backend
+## E4. Update the backend - In Progress
 
 1. In the VS Code terminal, run:
 
@@ -582,7 +582,7 @@ expected.
    ```
 
 2. It shows `Signed in as alex-admin`. If not, press `Ctrl + C`.
-3. At `Email that contact messages go to (Evan's)`, type **Evan's** email address and press Enter.
+3. At `Email that contact messages go to (Evan's)`, type **Evan's** email address and press Enter. - Find Evan's prof email
    It's asked only once and is saved in a file that git ignores, never in the repository. AWS sends
    a verification email to this address in a moment.
 4. Wait for the list of changes, then check it:
