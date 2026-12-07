@@ -572,7 +572,7 @@ expected.
   click **Save changes**. It takes effect on the next message.
 - **Undo:** select it and click **Delete**.
 
-## E4. Update the backend - In Progress
+## E4. Update the backend - Done
 
 1. In the VS Code terminal, run:
 
@@ -582,7 +582,7 @@ expected.
    ```
 
 2. It shows `Signed in as alex-admin`. If not, press `Ctrl + C`.
-3. At `Email that contact messages go to (Evan's)`, type **Evan's** email address and press Enter. - Find Evan's prof email
+3. At `Email that contact messages go to (Evan's)`, type **Evan's** email address and press Enter.
    It's asked only once and is saved in a file that git ignores, never in the repository. AWS sends
    a verification email to this address in a moment.
 4. Wait for the list of changes, then check it:
