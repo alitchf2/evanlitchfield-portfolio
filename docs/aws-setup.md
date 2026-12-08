@@ -604,7 +604,7 @@ expected.
   the lines it prints, without account numbers.
 - **Undo:** tell me, and I'll prepare a change that removes these parts.
 
-## E5. Evan confirms his address
+## E5. Evan confirms his address - Done
 
 1. Evan looks for an email from Amazon Web Services titled **Amazon Web Services – Email Address
    Verification Request in region US East (N. Virginia)**. Check spam.
@@ -626,7 +626,7 @@ expected.
 - **Know:** AWS keeps new accounts in a "sandbox" that can only email verified addresses. That's
   fine here, because the only person ever emailed is Evan. Don't request production access.
 
-## E6. Turn on the form
+## E6. Turn on the form - Done
 
 1. On GitHub, open the repository's **Settings** > **Secrets and variables** > **Actions** >
    **Variables** tab.
@@ -640,7 +640,7 @@ expected.
   ticks itself.
 - **Undo:** delete the variable and re-run the jobs. The page goes back to "isn't available yet".
 
-## E7. Send a test message
+## E7. Send a test message - Done
 
 1. On a phone or another browser, open <https://evanlitchfield.com/contact>.
 2. Fill in every field with your own name and email. **Send** stays grey until every field is
