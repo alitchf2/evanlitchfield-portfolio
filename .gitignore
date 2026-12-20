@@ -31,8 +31,9 @@ dist-ssr
 # Design mockups, for local review only
 mockups
 
-# Game source and packaged builds
+# Game source and packaged builds (uploaded with npm run upload:game, never committed)
 *.sb3
+game-release
 
 # Browser test output
 test-results

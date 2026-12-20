@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 const PORT = 5180
 const ADMIN_PORT = 5181
+const FRIENDLYFIRE_PORT = 5182
 
 // Tests always use the stand-ins, even where AWS settings exist.
 const MOCK = {
@@ -39,6 +40,12 @@ export default defineConfig({
     {
       command: `node node_modules/vite/bin/vite.js -c vite.admin.config.ts --port ${ADMIN_PORT} --bypass-lock`,
       url: `http://localhost:${ADMIN_PORT}`,
+      reuseExistingServer: false,
+      env: MOCK,
+    },
+    {
+      command: `node node_modules/vite/bin/vite.js -c vite.friendlyfire.config.ts --port ${FRIENDLYFIRE_PORT} --bypass-lock`,
+      url: `http://localhost:${FRIENDLYFIRE_PORT}`,
       reuseExistingServer: false,
       env: MOCK,
     },
