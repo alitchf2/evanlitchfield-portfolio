@@ -48,6 +48,17 @@ export function stageFromProject(project) {
   return { ...DEFAULT_STAGE }
 }
 
+/**
+ * The packager writes the stage size it used into the game's index.html, which beats the .sb3
+ * because the size can also be changed in the packager. Null if it isn't there.
+ */
+export function stageFromPackagedHtml(html) {
+  const match = /scaffolding\.width\s*=\s*(\d+)\s*;\s*scaffolding\.height\s*=\s*(\d+)/.exec(html)
+  if (!match) return null
+  const [width, height] = [Number(match[1]), Number(match[2])]
+  return width > 0 && height > 0 ? { width, height } : null
+}
+
 /** The page reads this to show the game and its download buttons. */
 export function buildRelease(stage, downloads, released = new Date()) {
   return {

@@ -2,16 +2,18 @@
 // It shows what it will upload and does nothing until you type y. See docs/aws-setup.md, part F.
 //   --remove    takes the game down (the page goes back to "Coming soon")
 //   --dry-run   shows what would happen without contacting AWS
+//   --preview   unpacks the game so `npm run dev:friendlyfire` can show it locally (no AWS)
 import { spawnSync } from 'node:child_process'
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync,
+  copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import {
-  buildRelease, checkFolder, DEFAULT_STAGE, FILES, findGameRoot, formatMegabytes, stageFromProject,
+  buildRelease, checkFolder, DEFAULT_STAGE, FILES, findGameRoot, formatMegabytes, stageFromPackagedHtml,
+  stageFromProject,
 } from './game-release.mjs'
 
 const PROFILE = 'evan-site'
@@ -88,6 +90,11 @@ function readStage(projects, work) {
   return stageFromProject(JSON.parse(readFileSync(file, 'utf8')))
 }
 
+/** The packager's own record of the size first, then the project's. */
+function gameStage(game, projects, work) {
+  return stageFromPackagedHtml(readFileSync(join(game, 'index.html'), 'utf8')) ?? readStage(projects, work)
+}
+
 function prepareGame(work) {
   const into = join(work, 'web')
   unzip(join(FOLDER, 'web.zip'), into)
@@ -103,23 +110,46 @@ function prepareGame(work) {
   return game
 }
 
-async function upload(ask) {
+function readFolder() {
   if (!existsSync(FOLDER)) stop(`There is no ${FOLDER} folder in the project. See part F3.`)
-  const { found, missing, projects } = checkFolder(readdirSync(FOLDER))
-  if (missing.length) {
-    stop(`${FOLDER} is missing ${missing.map((file) => file.name).join(', ')}. See part F4.`)
+  const result = checkFolder(readdirSync(FOLDER))
+  if (result.missing.length) {
+    stop(`${FOLDER} is missing ${result.missing.map((file) => file.name).join(', ')}. See part F4.`)
   }
+  return result
+}
+
+const sizes = (found) =>
+  found
+    .filter((file) => file.download)
+    .map((file) => ({ ...file, bytes: statSync(join(FOLDER, file.actual)).size }))
+
+/** For `npm run dev:friendlyfire`: unpacks the game into game-release/preview. No AWS. */
+function preview() {
+  const { found, projects } = readFolder()
+  const target = join(FOLDER, 'preview')
+  rmSync(target, { recursive: true, force: true })
+  const work = join(target, 'work')
+  const unpacked = prepareGame(work)
+  const stage = gameStage(unpacked, projects, work)
+  const game = join(target, 'game')
+  cpSync(unpacked, game, { recursive: true })
+  rmSync(work, { recursive: true, force: true })
+  writeFileSync(join(game, 'release.json'), `${JSON.stringify(buildRelease(stage, sizes(found)), null, 2)}\n`)
+  console.log(`Ready. Run npm run dev:friendlyfire and open http://localhost:5175 (game shown at ${stage.width} x ${stage.height}).`)
+}
+
+async function upload(ask) {
+  const { found, projects } = readFolder()
 
   signIn()
   const { bucket, distribution } = findSite()
   const work = mkdtempSync(join(tmpdir(), 'friendly-fire-'))
   try {
-    const stage = readStage(projects, work)
     const game = prepareGame(work)
+    const stage = gameStage(game, projects, work)
 
-    const downloads = found
-      .filter((file) => file.download)
-      .map((file) => ({ ...file, bytes: statSync(join(FOLDER, file.actual)).size }))
+    const downloads = sizes(found)
 
     console.log('\nThis will be uploaded:\n')
     console.log(`  Playable game     web.zip (${formatMegabytes(statSync(join(FOLDER, 'web.zip')).size)}), shown at ${stage.width} x ${stage.height}`)
@@ -182,7 +212,8 @@ async function remove(ask) {
 const terminal = createInterface({ input: process.stdin, output: process.stdout })
 try {
   const ask = async (question) => (await terminal.question(question)).trim()
-  await (REMOVE ? remove(ask) : upload(ask))
+  if (process.argv.includes('--preview')) preview()
+  else await (REMOVE ? remove(ask) : upload(ask))
 } catch (error) {
   if (!(error instanceof Stop)) throw error
   console.error(`\n${error.message}`)

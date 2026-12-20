@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildRelease, checkFolder, findGameRoot, stageFromProject } from './game-release.mjs'
+import {
+  buildRelease, checkFolder, findGameRoot, stageFromPackagedHtml, stageFromProject,
+} from './game-release.mjs'
 
 const twconfig = (json) => ({
   text: `Configuration for https://turbowarp.org/\nDon't edit this by hand.\n${json} // _twconfig_`,
@@ -26,6 +28,16 @@ describe('stageFromProject', () => {
       width: 480,
       height: 360,
     })
+  })
+})
+
+describe('stageFromPackagedHtml', () => {
+  it("reads the packager's stage size", () => {
+    const html = 'const scaffolding = new S();\n      scaffolding.width = 640;\n      scaffolding.height = 360;'
+    expect(stageFromPackagedHtml(html)).toEqual({ width: 640, height: 360 })
+  })
+  it('is null when it is not there', () => {
+    expect(stageFromPackagedHtml('<html></html>')).toBeNull()
   })
 })
 

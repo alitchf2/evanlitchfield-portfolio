@@ -9,6 +9,7 @@
     display: block;
     width: min(100%, calc((100vh - 4rem) * var(--stage-ratio)));
     width: min(100%, calc((100svh - 4rem) * var(--stage-ratio)));
+    margin-inline: auto;
     border: 0;
     background: #000;
   }
