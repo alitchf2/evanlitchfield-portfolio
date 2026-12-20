@@ -733,8 +733,7 @@ The packager runs in his browser; the game isn't uploaded anywhere.
    32-bit, ARM, or "combine assets into single file" options.
 
 3. Also save the project itself: in TurboWarp, **File** > **Save to your computer**. This `.sb3`
-   file tells the upload script the game's screen size. Without it, the game is shown at Scratch's
-   usual 480 x 360, which is right unless Evan changed the stage size in TurboWarp.
+   file is a backup, and the upload script falls back on it for the game's screen size.
 4. Copy the five downloads and the `.sb3` to the flash drive. Don't rename anything; you do that in
    F4, where it's easier to keep track.
 
@@ -795,6 +794,16 @@ The upload script finds each file by name. In `game-release`, right-click each f
 
 - **If something is wrong in the game itself:** Evan fixes it in TurboWarp and packages it again
   (F2).
+
+To see the page itself with the game, as it will look on the site:
+
+```powershell
+npm run preview:game
+npm run dev:friendlyfire
+```
+
+Open <http://localhost:5175>. Press `Ctrl + C` in the terminal to stop. The download buttons show
+but don't work locally.
 
 ## F6. Upload it
 

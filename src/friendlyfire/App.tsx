@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { DOWNLOADS, formatSize, loadRelease, type Release } from './release.ts'
 
-const DESCRIPTION = 'This is the description of the Friendly Fire game.'
+const DESCRIPTION = 'Merry Christmas, ya filthy animal!'
 
 // Touch screens without a mouse, which in practice means no keyboard either.
 const PHONE = '(hover: none) and (pointer: coarse)'
@@ -24,13 +24,13 @@ export default function App() {
   return (
     <main className="page gutter min-h-screen">
       <div className="mx-auto max-w-6xl">
-        <h1 className="page-title">Friendly Fire</h1>
-        {release === null && <p className="text-xl">Coming soon</p>}
+        <h1 className="page-title text-center">Friendly Fire</h1>
+        {release === null && <p className="text-center text-xl">Coming soon</p>}
         {release && (
           <>
-            {DESCRIPTION && <p className="mb-8 max-w-prose">{DESCRIPTION}</p>}
+            {DESCRIPTION && <p className="mx-auto mb-8 max-w-prose text-center">{DESCRIPTION}</p>}
             {phone ? (
-              <p className="text-xl">
+              <p className="text-center text-xl">
                 Friendly Fire is played with a keyboard. Visit this page on a computer to play.
               </p>
             ) : (

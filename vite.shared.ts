@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type PluginOption } from 'vite'
 
 const fromRepo = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -12,10 +12,11 @@ interface AppOptions {
   port: number
   /** Extra pages besides index.html, relative to root. */
   pages?: string[]
+  plugins?: PluginOption[]
 }
 
 /** One repo, three independent apps. Each builds to its own dist/ folder. */
-export function defineApp({ name, root, port, pages = [] }: AppOptions) {
+export function defineApp({ name, root, port, pages = [], plugins = [] }: AppOptions) {
   const input = ['index.html', ...pages].map((page) => fromRepo(`${root}/${page}`))
   return defineConfig({
     base: '/',
@@ -23,7 +24,7 @@ export function defineApp({ name, root, port, pages = [] }: AppOptions) {
     publicDir: fromRepo('./public'),
     envDir: fromRepo('./'),
     cacheDir: fromRepo(`./node_modules/.vite-${name}`),
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), ...plugins],
     server: { port, strictPort: true, fs: { allow: [fromRepo('./')] } },
     preview: { port, strictPort: true },
     build: { outDir: fromRepo(`./dist/${name}`), emptyOutDir: true, rollupOptions: { input } },
