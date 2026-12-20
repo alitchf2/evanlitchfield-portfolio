@@ -8,7 +8,7 @@ addresses in this file or anywhere else in the repository.**
 | A. Account safety | A3 to A6 before Part B | Below. A1 deferred, A2 already done |
 | B. Get ready, C. Create the backend, D. Connect GitHub | Phase 3 | Below |
 | E. Contact form and email | Phase 5 | Below |
-| F. Friendly Fire game files | Phase 6, once the game is done | Not written yet |
+| F. Friendly Fire game files | Phase 6, once the game is done | Below |
 | G. Maintenance and recovery | When needed | Below |
 
 **If your screen doesn't match a step, stop and ask.** AWS renames and moves things often. Nothing
@@ -668,6 +668,213 @@ E4 finished, with 8 Adds and no Remove (yes/no):
 E5 both identities Verified (yes/no):
 E6 Cloudflare check shows on the page (yes/no):
 E7 thank-you shown / email arrived / in spam / in admin Messages:
+```
+
+---
+
+# Part F: Put Friendly Fire on its page
+
+This puts the game on <https://friendlyfire.evanlitchfield.com>, playable in the page, with Windows,
+Mac, Linux and offline downloads under it. Allow about an hour. AWS itself doesn't change: the
+storage for the game was made in Part C.
+
+**The game never goes in GitHub.** The repository is public, so anything in it can be downloaded by
+anyone, forever. Evan packages the game and hands it over on a flash drive, and the upload script sends it straight
+to AWS. The `game-release` folder it uses is ignored by git.
+
+**Expected cost:** a few cents a month to store about 400 MB. Downloads fall within CloudFront's
+free 1 TB a month.
+
+## F1. Get the Phase 6 code onto main
+
+1. Push the Phase 6 branch, open the pull request, and wait for the checks to pass.
+2. Merge it.
+3. On GitHub, click **Actions** and wait for the newest run on `main` to show a green tick.
+4. In the VS Code terminal, run:
+
+   ```powershell
+   git switch main
+   git pull
+   npm ci
+   ```
+
+- **You should see:** `found 0 vulnerabilities`. <https://friendlyfire.evanlitchfield.com> still
+  says "Coming soon" in the site's dark red style.
+- **If `git switch` refuses because of local changes:** stop and tell me what it lists.
+
+## F2. Evan packages the game (on his computer)
+
+Evan does this in the TurboWarp packager (<https://packager.turbowarp.org>) with Friendly Fire loaded.
+The packager runs in his browser; the game isn't uploaded anywhere.
+
+1. Check these settings before packaging. They stay the same while he switches Environment, so he
+   only checks them once:
+
+   | Section | Setting | Choose |
+   |---|---|---|
+   | Player Options | **Page title** | `Friendly Fire` |
+   | Player Options | **Start project automatically instead of showing a big green flag** | **Not ticked**. Players click the green flag to start, which browsers require before a game can play sound |
+   | Controls | **Show fullscreen button in controls** | Ticked |
+   | Cloud Variables (only if it appears) | **Mode** | **Store in local storage**. High scores then save on each player's own computer |
+   | Everything else | | Leave as it is |
+
+2. Make five versions. For each row: choose it under **Environment**, click **Package**, wait, then
+   click the **Download …** link that appears. The app versions take a minute or two each.
+
+   | Environment | What it's for |
+   |---|---|
+   | **Zip (ideal for websites)** | The game played on the page. **Required** |
+   | **Plain HTML (standalone, works anywhere)** | The "Play offline (HTML)" download |
+   | **… Windows application (64-bit)** | The Windows download |
+   | **… macOS application** | The Mac download |
+   | **… Linux application (64-bit)** | The Linux download |
+
+   The `…` in the last three is a word such as `Electron`; pick the one shown. Don't pick the
+   32-bit, ARM, or "combine assets into single file" options.
+
+3. Also save the project itself: in TurboWarp, **File** > **Save to your computer**. This `.sb3`
+   file tells the upload script the game's screen size. Without it, the game is shown at Scratch's
+   usual 480 x 360, which is right unless Evan changed the stage size in TurboWarp.
+4. Copy the five downloads and the `.sb3` to the flash drive. Don't rename anything; you do that in
+   F4, where it's easier to keep track.
+
+- **You should see:** six files on the drive. The three app zips are each around 80-150 MB; the
+  others are smaller.
+- **If you'd rather not offer a download:** skip that Environment. Only the files you bring get a
+  button. Zip is the only one that's needed.
+- **If the packager shows an error about extensions:** send me the message.
+
+## F3. Copy the files into the project
+
+1. Plug in the flash drive.
+2. In the VS Code terminal (in the project folder), run:
+
+   ```powershell
+   New-Item -ItemType Directory -Force game-release
+   explorer game-release
+   ```
+
+3. A File Explorer window opens on the empty `game-release` folder. Copy all six files from the
+   flash drive into it.
+4. Turn on file extensions, so renaming in F4 works: in that File Explorer window click **View** >
+   **Show** > **File name extensions** (Windows 11). Names now end in `.zip`, `.html` and so on.
+
+- **You should see:** the six files in `game-release`. In VS Code's file list, the folder is greyed
+  out, meaning git ignores it.
+- **Undo:** delete the folder. Nothing outside your computer has changed.
+
+## F4. Rename the files
+
+The upload script finds each file by name. In `game-release`, right-click each file > **Rename**
+(or select it and press `F2`):
+
+| The file that is | Rename it to |
+|---|---|
+| The Zip version. The smallest `.zip`, and it holds a file named `index.html` | `web.zip` |
+| The Plain HTML version, the only file ending in `.html` | `friendly-fire.html` |
+| The Windows app. Its name usually includes `win` or `windows` | `windows.zip` |
+| The Mac app. Its name usually includes `mac` | `mac.zip` |
+| The Linux app. Its name usually includes `linux` | `linux.zip` |
+| The project file, ending in `.sb3` | Leave its name as it is |
+
+- **If you can't tell two zips apart:** double-click one to look inside without extracting. The
+  website Zip has `index.html` near the top; the Windows app has a `.exe`; the Mac app has a folder
+  ending in `.app`; the Linux app has neither.
+- **If a name becomes `web.zip.zip`:** extensions were hidden when you renamed it. Turn them on
+  (F3 step 4) and rename it again.
+
+## F5. Try it on your computer
+
+1. In `game-release`, double-click `friendly-fire.html`. It opens in your browser.
+2. Click the green flag. Check that:
+   - the keys work
+   - the sound plays
+   - the fullscreen button works (press Esc to leave)
+3. Optional: right-click `windows.zip` > **Extract All**, open the new folder, and run the app.
+   Windows may warn first (see F7). Delete the extracted folder afterwards.
+
+- **If something is wrong in the game itself:** Evan fixes it in TurboWarp and packages it again
+  (F2).
+
+## F6. Upload it
+
+1. In the VS Code terminal, run:
+
+   ```powershell
+   aws login --profile evan-site
+   npm run upload:game
+   ```
+
+2. It shows `Signed in as alex-admin`. If not, press `Ctrl + C`.
+3. It lists what it will upload and asks `Upload? (y/n)`:
+
+   ```text
+   This will be uploaded:
+
+     Playable game     web.zip (12.3 MB), shown at 480 x 360
+     Friendly-Fire-Windows.zip  from windows.zip (92.1 MB)
+     Friendly-Fire-Mac.zip      from mac.zip (98.4 MB)
+     Friendly-Fire-Linux.zip    from linux.zip (95.0 MB)
+     Friendly-Fire.html         from friendly-fire.html (14.5 MB)
+   ```
+
+   Your sizes will differ. "shown at" is the game's screen size: 480 x 360 for a normal Scratch
+   game, or whatever size Evan set in TurboWarp.
+4. Check that every version you made is listed, then type `y` and press Enter.
+5. Wait. Uploading about 400 MB takes a few minutes on a typical home connection, and the window
+   prints nothing while it works.
+
+- **You should see:** `Done. Within a few minutes it is live at https://friendlyfire.evanlitchfield.com`
+- **If it says a file is missing, or "web.zip has no index.html":** that file was renamed wrongly or
+  made with the wrong Environment. Check it against F4 (or have Evan redo it, F2), then run `npm run upload:game` again.
+- **If it says "more than one .sb3 file":** delete the old one from `game-release`.
+- **If it says `ExpiredToken` or asks you to sign in:** run `aws login --profile evan-site` and try
+  again.
+- **If it stops partway (for example, the internet drops):** run `npm run upload:game` again. It
+  starts the upload over and finishes the job.
+- **Undo:** `npm run upload:game -- --remove` and type `y`. The game and downloads are deleted and the
+  page goes back to "Coming soon". Your files in `game-release` are untouched.
+
+## F7. Check it live
+
+Wait 5 minutes, then:
+
+1. On a computer, open <https://friendlyfire.evanlitchfield.com>. Refresh with `Ctrl + F5`.
+   - The game appears under the title. Click the green flag: keys and sound work.
+   - The fullscreen button fills the screen. Esc returns to the page.
+2. Click each download button. Each file should download, not open in the browser.
+3. On a phone, open the same address. It says "Friendly Fire is played with a keyboard. Visit this
+   page on a computer to play." There's no game and there are no download buttons.
+
+**What players see when they open a download.** This is normal for games from small makers; only a
+paid code-signing certificate removes it.
+
+- **Windows:** "Windows protected your PC". Click **More info** > **Run anyway**.
+- **Mac:** a message that Apple couldn't check the app. Click **Done**. Then go to **System
+  Settings** > **Privacy & Security**, scroll down to the message about Friendly Fire, click **Open
+  Anyway**, and enter the Mac's password. This only has to be done once.
+- **Linux:** players unzip it and run the file named after the game.
+- **Offline HTML:** no warnings. It opens in any browser, even without internet.
+
+If a Mac says the app "is damaged", that's macOS's strictest rule for unsigned apps. Those players
+can use the offline HTML version instead.
+
+## Updating the game later
+
+1. Delete everything in `game-release`.
+2. Evan packages the new version (F2).
+3. Repeat F3 to F7.
+
+The new upload replaces the old one, and downloads you no longer offer are removed.
+
+## Send me this after Part F
+
+```text
+F6 finished with "Done" (yes/no):
+F6 "shown at" size:
+F7 game plays with keys and sound / fullscreen works:
+F7 downloads that worked (Windows, Mac, Linux, HTML):
+F7 phone shows the keyboard notice (yes/no):
 ```
 
 ---

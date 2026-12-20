@@ -1,3 +1,15 @@
 @import "tailwindcss" source(none);
+@import "../shared/theme.css";
 @source "./";
 @source "../shared";
+
+@layer components {
+  /* As wide as possible without the game going taller than the screen. */
+  .game-frame {
+    display: block;
+    width: min(100%, calc((100vh - 4rem) * var(--stage-ratio)));
+    width: min(100%, calc((100svh - 4rem) * var(--stage-ratio)));
+    border: 0;
+    background: #000;
+  }
+}
