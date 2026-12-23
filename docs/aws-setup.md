@@ -868,7 +868,7 @@ paid code-signing certificate removes it.
 If a Mac says the app "is damaged", that's macOS's strictest rule for unsigned apps. Those players
 can use the offline HTML version instead.
 
-## Updating the game later
+## Updating the game later - Game last updated 12/22/2026
 
 1. Delete everything in `game-release`.
 2. Evan packages the new version (F2).
